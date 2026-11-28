@@ -69,10 +69,18 @@ html_theme_options = {
     'navigation_with_keys': True,
     'show_toc_level': 2,
     'secondary_sidebar_items': ['page-toc', 'edit-this-page'],
+    'logo': {
+        'image_light': '_static/sos-abs-logo-compact.svg',
+        'image_dark': '_static/sos-abs-logo-compact-dark.svg',
+        'alt_text': 'SOS-ABS - home',
+    },
 }
 
+# vector logos and favicon (docs/logo/make_logos.py)
 html_title = 'SOS-ABS'
-html_static_path = []
+html_logo = '_static/sos-abs-logo-compact.svg'
+html_favicon = '_static/sos-abs-favicon.svg'
+html_static_path = ['_static']
 
 html_show_sourcelink = False
 html_last_updated_fmt = today_fmt

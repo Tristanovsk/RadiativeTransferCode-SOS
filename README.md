@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/source/_static/sos-abs-logo-dark.svg">
+  <img alt="SOS-ABS" src="docs/source/_static/sos-abs-logo.svg" width="380">
+</picture>
+
 # Successive Orders of Scattering method coupled with the gaseous ABSorptions (SOS-ABS V5.1 - November 9, 2023) 
 ## Overview
 The SOS-ABS code (Successive Orders of Scattering method coupled with the gaseous ABSorptions) is a 1D plan parallel radiative transfer code simulating the polarized radiance of the {Earth surface  atmosphere} system, including the coupling effect of gaseous absorption. It works for the reflective spectral domain, from 2500 to 27500 $cm^{-1}$ (0.364 to 4 $\mu m$), under clear sky conditions.

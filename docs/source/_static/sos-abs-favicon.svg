@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128.0 128.0" width="128" height="128" role="img" aria-label="SOS-ABS">
+<title>SOS-ABS</title>
+<g>
+  <defs><clipPath id="sos-disc"><circle cx="64" cy="64" r="54"/></clipPath></defs>
+  <g clip-path="url(#sos-disc)"><rect x="10.0" y="10.0" width="108.0" height="18.5" fill="#e3f3fc"/><rect x="10.0" y="28.0" width="108.0" height="18.5" fill="#bfe4f7"/><rect x="10.0" y="46.0" width="108.0" height="18.5" fill="#8fcff0"/><rect x="10.0" y="64.0" width="108.0" height="18.5" fill="#5bb8e8"/><rect x="10.0" y="82.0" width="108.0" height="18.5" fill="#36a9e1"/><rect x="10.0" y="100.0" width="108.0" height="18.5" fill="#1d5f8c"/></g>
+  <circle cx="12.7" cy="12.7" r="11.4" fill="#f5a623"/>
+  <path d="M14.3,14.3 L41.3,65.1 L73.7,84.5 L62.9,48.9 L88.8,62.9 L116.9,11.1" fill="none" stroke="#f5a623" stroke-width="4.80" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M116.9,11.1 L116.3,25.0 L105.6,19.2Z" fill="#f5a623"/>
+  <g fill="#ffffff" stroke="#f5a623" stroke-width="3.52"><circle cx="41.3" cy="65.1" r="4.8"/><circle cx="73.7" cy="84.5" r="4.8"/><circle cx="62.9" cy="48.9" r="4.8"/><circle cx="88.8" cy="62.9" r="4.8"/></g>
+</g>
+</svg>

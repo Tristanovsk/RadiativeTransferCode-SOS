@@ -21,7 +21,7 @@ One simulation
        "-AP.AerHS.HA": 2., "-AER.Model": 1, "-AER.WMO.Model": 2,
        "-AER.Waref": 0.55, "-AER.AOTref": 0.1,
        "-SURF.Type": 1, "-SURF.Ind": 1.33, "-SURF.Glitter.Wind": 5.,
-       "-SOS.OutputAlt": 0., "-SOS.View.Dphi": 5,
+       "-SURF.Alb": 0., "-SOS.OutputAlt": 0., "-SOS.View.Dphi": 5,
    })
 
 The parameters are given with the command-line keywords or the Python
