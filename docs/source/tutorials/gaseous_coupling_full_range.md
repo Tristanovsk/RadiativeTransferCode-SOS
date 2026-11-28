@@ -274,6 +274,14 @@ AOT 0.05.) The two distributions are within 4 % of SOS-ABS at AOT 0.05-0.15 and 
 of $T_{atm}$ is 0.037 (1380 nm) and 0.043 (1880 nm) in the wings, against 0.045 for the earlier table, and
 0.034 / 0.029 in the cores, with a bias of 0.003 or less.
 
+End to end, on the same Sentinel-2 matchups (radcalnet_oc, table v6), B10 is 0.38 × 10$^{-3}$ for the
+28 scenes without cirrus, against 0.50 observed (v5: 0.26; v3: 0.20; package table: 0), and 0.42 against 0.70
+for all 57 scenes. The correlation with the L1C is 0.60 (v5: 0.74), and the other bands are unchanged
+(2190 nm: +0.02 × 10$^{-3}$). The model is within 4 % of SOS-ABS on the sets, while SOS-ABS gives
+0.7-0.9 × 10$^{-3}$ at the conditions of the matchups. The remaining gap therefore comes from the other inputs of
+the simulation (REPTRAN instead of CKD absorption, aerosol model and AOT, water vapour of the matchups), not from
+the coupling model.
+
 ## Recommendations and limits
 
 - One photon path-length model per window beyond 990 nm (H$_2$O 1000, 1130, 1380, 1880, 2150, 2450 nm;
@@ -289,8 +297,8 @@ of $T_{atm}$ is 0.037 (1380 nm) and 0.043 (1880 nm) in the wings, against 0.045 
   variants of v4 (profiles, pressure, wind, glint) and the other bands remain to be tested.
 - For the path reflectance in the 1380 and 1880 nm windows, use the two-distribution model fitted on v3 + v5
   with the exact CKD terms. A single distribution gives only about 0.2 of SOS-ABS in the saturated cores, which
-  limited B10 (0.26 against 0.50 × 10$^{-3}$ observed). The new table still has to be checked end to end on the
-  Sentinel-2 matchups. The remaining difference between SOS-ABS and L1C (about 1.5×) points to the aerosol
-  vertical profile (scale height 2 km in the sets).
+  limited B10 (0.26 against 0.50 × 10$^{-3}$ observed; 0.38 with the two distributions). The remaining
+  difference between SOS-ABS and L1C (about 1.5×) points to the aerosol vertical profile (scale height 2 km in the
+  sets).
 - Where SOS-ABS writes $T_{dir} = 0$, take the CKD terms from the coefficient tables, not from the direct
   transmittance.
