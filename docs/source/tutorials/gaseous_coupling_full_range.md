@@ -200,27 +200,51 @@ fitted on the band wings, recovers 40 % of the signal in the saturated core. The
 
 **Saturated H$_2$O cores (v5).** The H$_2$O 1380 and 1880 nm windows were refitted on v3 + v5 (154 + 88
 channels; script `fullrange_v5.py`). The bias of $T_{atm}$ in the cores goes from -0.034 to -0.011 (1380 nm) and
-from -0.025 to -0.005 (1880 nm), with the wings unchanged. The MSI B10 path reflectance of dark water reaches
-0.92 of SOS-ABS at AOT(550) 0.05 and 0.5 g cm$^{-2}$ (0.85 with the v3 fit, 0.15 decoupled).
+from -0.025 to -0.005 (1880 nm), with the wings unchanged. The fit uses the effective air mass, which is
+undefined where $T_{dir} = 0$, so the fully saturated samples do not enter it.
+
+The MSI B10 path reflectance of dark water (median over the geometries) shows that the photon path-length model
+cannot represent the saturated core: overall it gives 0.19 of SOS-ABS.
 
 | AOT(550) | H$_2$O (g cm$^{-2}$) | B10, SOS-ABS (× 10$^{-3}$) | B10, refitted model |
 |---|---|---|---|
-| 0.05 | 0.5 | 1.16 | 0.92 |
-| 0.05 | 2.0 | 0.14 | 0.12 |
-| 0.05 | 4.0 | 0.08 | 0.07 |
-| 0.15 | 2.0 | 0.24 | 0.28 |
-| 0.40 | 2.0 | 0.49 | 0.47 |
+| 0.05 | 0.5 | 1.43 | 0.92 |
+| 0.05 | 2.0 | 1.00 | 0.12 |
+| 0.05 | 4.0 | 0.87 | 0.07 |
+| 0.15 | 0.5 | 2.33 | 2.02 |
+| 0.15 | 2.0 | 1.47 | 0.28 |
+| 0.15 | 4.0 | 1.16 | 0.14 |
+
+```{note}
+A first version of this table (before 28 November 2026) gave SOS-ABS values 5-10 times too low beyond
+0.5 g cm$^{-2}$. In the analysis, the direct sunglint removed from the absorbing path,
+$G\,T_{dir}(m)$, is interpolated in log space. Where $T_{dir} = 0$ (60 % of the v5 samples) this gave NaN,
+and the band integral replaced it by 0. The SOS-ABS runs and the fitted table are not affected.
+```
 
 End to end on the same Sentinel-2 matchups, the refitted table gives 0.26 × 10$^{-3}$ in B10 (0.20 with the v3
-fit; correlation 0.74), the other bands being unchanged. At the water vapour of the matchups (median
-2.4 g cm$^{-2}$, AOT about 0.1) this is already at or slightly above SOS-ABS itself (0.15-0.25 × 10$^{-3}$),
-so the coupling model is not what limits B10. The observed floor of 0.50 × 10$^{-3}$ is 2-3 times what SOS-ABS
-gives with the mid-latitude summer profile, and it hardly depends on the water vapour (0.70 × 10$^{-3}$ below
-1 g cm$^{-2}$, 0.50 above 2.5), whereas SOS-ABS falls by a factor of 8 from 0.5 to 2 g cm$^{-2}$. In the
-saturated core the signal is the scattering above the water vapour, so it depends on the vertical distribution of
-the water vapour for the same column. SOS-ABS runs with the six standard profiles (`-AP.AbsProfile.Type` 1-6;
-water vapour 1-3 g cm$^{-2}$, AOT(550) 0.05 and 0.15, 1320-1430 nm; script `b10_profiles.py`) are in progress to
-test whether a drier upper troposphere reaches the observed floor.
+fit; correlation 0.74), the other bands being unchanged. SOS-ABS itself gives 0.7-0.9 × 10$^{-3}$ at the AOT and
+water vapour of the matchups (median 2.4 g cm$^{-2}$, AOT about 0.1). This is at or above the observed floor of
+0.50 × 10$^{-3}$, which is real signal (5th percentile 0.47-0.50 × 10$^{-3}$ above 2.5 g cm$^{-2}$ over 325 L1C
+scenes, independent of the processing baseline).
+
+**Water vapour profile.** In the saturated core, the signal comes from the scattering above the water vapour, so
+for the same column it depends on the vertical distribution of the water vapour. This was tested with SOS-ABS
+runs for the six standard gas profiles (`-AP.AbsProfile.Type` 1-6, the column rescaled to 1-3 g cm$^{-2}$),
+AOT(550) 0.05 and 0.15, 1320-1430 nm, sza 40°, vza < 12°, MSI B10 response of the L1C (script `b10_profiles.py`):
+
+| Profile | 1 g cm$^{-2}$ | 2 g cm$^{-2}$ | 3 g cm$^{-2}$ |
+|---|---|---|---|
+| tropical | 0.85 / 1.23 | 0.75 / 1.02 | 0.69 / 0.91 |
+| mid-latitude summer | 0.82 / 1.18 | 0.69 / 0.94 | 0.64 / 0.83 |
+| mid-latitude winter | 0.75 / 1.05 | 0.64 / 0.84 | 0.59 / 0.74 |
+| subarctic summer | 0.77 / 1.06 | 0.67 / 0.87 | 0.62 / 0.78 |
+| subarctic winter | 0.71 / 0.97 | 0.61 / 0.77 | 0.55 / 0.68 |
+| US standard 1962 | 0.76 / 1.06 | 0.65 / 0.85 | 0.60 / 0.74 |
+
+(B10 × 10$^{-3}$, AOT(550) 0.05 / 0.15.) The profiles stay within about ±10 % of mid-latitude summer, so the
+profile does not explain the gap between the table and the observation. On the common wavelengths, the
+mid-latitude summer runs give the same values as the set v5.
 
 ## Recommendations and limits
 
@@ -235,6 +259,9 @@ test whether a drier upper troposphere reaches the observed floor.
   remains 18-20 % of the absorption in the saturated H$_2$O bands (940, 1380 nm). In the O$_2$-A band, the
   aerosol height and model and the polarisation change the coupling by at most 0.025 in $f_{path}$; the other
   variants of v4 (profiles, pressure, wind, glint) and the other bands remain to be tested.
-- For the 1380 and 1880 nm windows, use the fit on v3 + v5, which includes the saturated cores. In the cirrus
-  bands the remaining difference to the observations does not come from the coupling model (the water vapour
-  profile is being tested).
+- For the 1380 and 1880 nm windows, use the fit on v3 + v5, which improves the band wings. In the saturated
+  cores, however, the photon path-length model cannot represent the scattering above the absorber: in the cirrus
+  bands it gives about 0.2 of SOS-ABS, and it is what limits B10 (0.26 against 0.50 × 10$^{-3}$ observed). The
+  next step is an explicit term for the path reflectance above the absorber (a $T_{atm}$ floor taken from SOS-ABS,
+  as a function of AOT, water vapour and geometry). The remaining difference between SOS-ABS and L1C (about
+  1.5×) points to the aerosol vertical profile (scale height 2 km in the sets).
