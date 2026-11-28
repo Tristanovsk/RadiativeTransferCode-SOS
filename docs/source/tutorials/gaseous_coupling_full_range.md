@@ -246,6 +246,34 @@ AOT(550) 0.05 and 0.15, 1320-1430 nm, sza 40°, vza < 12°, MSI B10 response of 
 profile does not explain the gap between the table and the observation. On the common wavelengths, the
 mid-latitude summer runs give the same values as the set v5.
 
+**Two path distributions for the saturated cores.** The fits above describe each CKD interval by an exponential
+sum recovered from its direct transmittance, and select the samples by that transmittance. In the cores
+SOS-ABS writes $T_{dir} = 0$ (62 % of the v5 samples at 2 g cm$^{-2}$; at 1375 nm the three H$_2$O terms have
+vertical optical depths 6.0, 14.7 and 124), so the cores never entered the fit. The fit was redone with the exact
+CKD terms:
+- $\tau_i$ of each H$_2$O term from the CKD tables (`sosabs.ckd`) and the mid-latitude summer profile of
+  `-AP.Log`, within 0.3 % of the per-term optical thickness of the log;
+- the other gases (CO$_2$, CH$_4$) as one exponential per interval;
+- with both, the recomputed $T_{dir}$ matches SOS-ABS wherever it is above 10$^{-3}$ (median ratio 1.000, 5-95 %
+  0.98-1.01).
+
+A second, heavy-tailed path distribution stands for the light scattered above most of the water vapour:
+$T = \sum_i a_i [(1-f)\,G(\eta x_i, s^2) + f\,G(\eta_h x_i, s_h^2)]$, with $x_i = \tau_i m$ and
+$G(y, s^2) = (1 + s^2 y)^{-1/s^2}$. For a Rayleigh source above an exponential absorber, $T \propto x^{-H_w/H_R}$ at
+large $x$. Here $\eta$, $s^2$ and logit($f$) are linear in $m$, AOT and $\ln U$, and $\eta_h$, $s_h^2$ in AOT
+(radcalnet_oc form `ppld2`, script `core_term.py`).
+
+| AOT(550) | H$_2$O (g cm$^{-2}$) | SOS-ABS | one distribution, refitted | two distributions |
+|---|---|---|---|---|
+| 0.05 | 0.5 / 2 / 4 | 1.43 / 1.00 / 0.87 | 1.17 / 0.71 / 0.55 | 1.38 / 0.99 / 0.84 |
+| 0.15 | 0.5 / 2 / 4 | 2.33 / 1.47 / 1.16 | 2.49 / 1.41 / 1.06 | 2.19 / 1.41 / 1.16 |
+| 0.40 | 0.5 / 2 / 4 | 4.10 / 2.14 / 1.59 | 3.31 / 1.39 / 0.91 | 3.83 / 2.02 / 1.53 |
+
+(MSI B10 of dark water, × 10$^{-3}$, median over the geometries; the earlier table gave 0.12 at 2 g cm$^{-2}$,
+AOT 0.05.) The two distributions are within 4 % of SOS-ABS at AOT 0.05-0.15 and 7 % at AOT 0.4. The channel rms
+of $T_{atm}$ is 0.037 (1380 nm) and 0.043 (1880 nm) in the wings, against 0.045 for the earlier table, and
+0.034 / 0.029 in the cores, with a bias of 0.003 or less.
+
 ## Recommendations and limits
 
 - One photon path-length model per window beyond 990 nm (H$_2$O 1000, 1130, 1380, 1880, 2150, 2450 nm;
@@ -259,9 +287,10 @@ mid-latitude summer runs give the same values as the set v5.
   remains 18-20 % of the absorption in the saturated H$_2$O bands (940, 1380 nm). In the O$_2$-A band, the
   aerosol height and model and the polarisation change the coupling by at most 0.025 in $f_{path}$; the other
   variants of v4 (profiles, pressure, wind, glint) and the other bands remain to be tested.
-- For the 1380 and 1880 nm windows, use the fit on v3 + v5, which improves the band wings. In the saturated
-  cores, however, the photon path-length model cannot represent the scattering above the absorber: in the cirrus
-  bands it gives about 0.2 of SOS-ABS, and it is what limits B10 (0.26 against 0.50 × 10$^{-3}$ observed). The
-  next step is an explicit term for the path reflectance above the absorber (a $T_{atm}$ floor taken from SOS-ABS,
-  as a function of AOT, water vapour and geometry). The remaining difference between SOS-ABS and L1C (about
-  1.5×) points to the aerosol vertical profile (scale height 2 km in the sets).
+- For the path reflectance in the 1380 and 1880 nm windows, use the two-distribution model fitted on v3 + v5
+  with the exact CKD terms. A single distribution gives only about 0.2 of SOS-ABS in the saturated cores, which
+  limited B10 (0.26 against 0.50 × 10$^{-3}$ observed). The new table still has to be checked end to end on the
+  Sentinel-2 matchups. The remaining difference between SOS-ABS and L1C (about 1.5×) points to the aerosol
+  vertical profile (scale height 2 km in the sets).
+- Where SOS-ABS writes $T_{dir} = 0$, take the CKD terms from the coefficient tables, not from the direct
+  transmittance.
