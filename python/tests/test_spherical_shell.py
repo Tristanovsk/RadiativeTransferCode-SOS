@@ -108,3 +108,18 @@ def test_ipss_keeps_polarization_ratios():
     i, q, u = 0.2, -0.05, 0.01
     I, Q, U = ss.ipss(1.3, i, q, u)
     assert (I, Q / I, U / I) == pytest.approx((0.26, q / i, u / i))
+
+
+def test_ipss_factor_pss_base(homog):
+    """base="pss": factor I1_ss / I1_pss = (I1_ss / I1_pp) / (I1_pss / I1_pp)."""
+    p = homog[1.0]
+    raa = [0.0, 90.0, 180.0]
+    f_pp = ss.ipss_factor(p, 84.26, [0.0, 50.0], raa)
+    f_pss_num = ss.ipss_factor(p, 84.26, [0.0, 50.0], raa, geometry="pss")
+    f_pssbase = ss.ipss_factor(p, 84.26, [0.0, 50.0], raa, base="pss")
+    np.testing.assert_allclose(f_pssbase, f_pp / f_pss_num, rtol=1e-12)
+    # sun at the zenith: PSS and plane-parallel bases coincide
+    np.testing.assert_allclose(ss.ipss_factor(p, 0.0, 30.0, raa, base="pss"),
+                               ss.ipss_factor(p, 0.0, 30.0, raa), rtol=1e-10)
+    with pytest.raises(ValueError):
+        ss.ipss_factor(p, 30.0, 30.0, raa, base="spherical")

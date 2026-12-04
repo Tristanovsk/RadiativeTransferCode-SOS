@@ -1,11 +1,13 @@
 """IPSS spherical-shell correction of SOS-ABS runs (Zhai and Hu 2022).
 
-:func:`run_ipss` runs SOS-ABS (plane-parallel) once, reads the vertical
-profile of the run (``-AP.Log``) and the aerosol phase function
+:func:`run_ipss` runs SOS-ABS once, by default with the pseudo-spherical
+attenuation of the direct solar beam (``-SOS.Spherical 1``), reads the
+vertical profile of the run (``-AP.Log``) and the aerosol phase function
 (``-AER.ResFile``), and multiplies the upward Stokes parameters at the TOA
-by the factor ``I1_ss / I1_pp`` of :mod:`sosabs.spherical_shell` (exact
-single scattering in the spherical shell over the plane-parallel one,
-Eq. 7). The plane-parallel values are kept as ``*_up_pp``.
+by the factor ``I1_ss / I1_base`` of :mod:`sosabs.spherical_shell` (exact
+single scattering in the spherical shell over the single scattering of the
+run, Eq. 7). The values of the run are kept as ``*_up_pp`` (``*_up_pss``
+with ``base="pss"``).
 
 Scope and approximations:
 
@@ -113,7 +115,7 @@ def profile_from_run(profile_log, aerosol_file=None, depol=DEPOL_SOS):
 
 
 def run_ipss(params, angles_at="toa", re=ss.RE_EARTH, dz_max=1.0,
-             workdir=None, keep=False, pss=False, **run_kw):
+             base="pss", workdir=None, keep=False, pss=False, **run_kw):
     """SOS-ABS run with the IPSS spherical-shell correction at the TOA.
 
     Parameters
@@ -129,6 +131,11 @@ def run_ipss(params, angles_at="toa", re=ss.RE_EARTH, dz_max=1.0,
     dz_max : float
         Maximum thickness (km) of the sublayers of the spherical
         integration (:meth:`spherical_shell.Profile.refine`).
+    base : {"pss", "plane"}
+        SOS-ABS run multiplied by the factor: pseudo-spherical attenuation
+        of the solar beam (``-SOS.Spherical 1``, default: 2.1 % instead of
+        4.4 % at SZA 84 deg, tau 1, against the Korkin et al. 2020
+        benchmark) or plane-parallel (Zhai and Hu 2022 as written).
     pss : bool
         Also return the classical pseudo-spherical single-scattering factor
         (``pss_factor``, diagnostics).
@@ -139,8 +146,8 @@ def run_ipss(params, angles_at="toa", re=ss.RE_EARTH, dz_max=1.0,
     -------
     xarray.Dataset
         :func:`sosabs.run` output with ``I_up``, ``Q_up``, ``U_up``
-        corrected, the plane-parallel ones as ``*_up_pp`` and the factor
-        ``ipss_factor`` (vza, azi).
+        corrected, the values of the run as ``*_up_pss`` or ``*_up_pp``
+        and the factor ``ipss_factor`` (vza, azi).
     """
     par = P.full_parameters(params)
     if par["zout"] not in (None, -1.0, P.NOT_DBLE):
@@ -149,7 +156,11 @@ def run_ipss(params, angles_at="toa", re=ss.RE_EARTH, dz_max=1.0,
     if workdir is None:
         tmp = workdir = tempfile.mkdtemp(prefix="sosabs_ipss_")
     workdir = os.path.abspath(workdir)
+    if base not in ("pss", "plane"):
+        raise ValueError("base: pss or plane")
     par["ficprofil_log"] = "Profile_ipss.log"
+    par["ispher"] = 1 if base == "pss" else 0
+    par["earth_radius"] = re
     try:
         ds = runner.run(par, workdir=workdir, keep=True, **run_kw)
         prof = profile_from_run(
@@ -162,17 +173,20 @@ def run_ipss(params, angles_at="toa", re=ss.RE_EARTH, dz_max=1.0,
     sza = float(par["tetas"])
     vza = ds["vza"].values
     azi = ds["azi"].values
-    fac = ss.ipss_factor(prof, sza, vza, azi, angles_at=angles_at, re=re)
+    fac = ss.ipss_factor(prof, sza, vza, azi, angles_at=angles_at, re=re,
+                         base=base)
     da = ds["I_up"].copy(data=fac.T if ds["I_up"].dims[0] == "azi" else fac)
+    suffix = "_pss" if base == "pss" else "_pp"
     for k in ("I_up", "Q_up", "U_up"):
-        ds[k + "_pp"] = ds[k]
+        ds[k + suffix] = ds[k]
         ds[k] = ds[k] * da
-        ds[k].attrs = dict(ds[k + "_pp"].attrs)
+        ds[k].attrs = dict(ds[k + suffix].attrs)
         ds[k].attrs["spherical_correction"] = "IPSS (Zhai and Hu 2022)"
     ds["ipss_factor"] = da
     ds["ipss_factor"].attrs = dict(
-        long_name="IPSS factor I1_spherical / I1_plane_parallel",
-        units="1", angles_at=angles_at, earth_radius_km=re)
+        long_name="IPSS factor I1_spherical / I1_%s" % (
+            "pseudo_spherical" if base == "pss" else "plane_parallel"),
+        units="1", angles_at=angles_at, earth_radius_km=re, base=base)
     # limb views: the line of sight from the TOA misses the ground (the
     # plane-parallel radiance has no meaning there)
     if angles_at == "toa":
@@ -194,5 +208,6 @@ def run_ipss(params, angles_at="toa", re=ss.RE_EARTH, dz_max=1.0,
                       "I1_pss / I1_plane_parallel", units="1")
     ds.attrs["spherical_correction"] = (
         "IPSS, Zhai and Hu (2022), JQSRT 282, 108132, upward TOA field; "
-        "angles at %s, Earth radius %g km" % (angles_at, re))
+        "base run %s; angles at %s, Earth radius %g km"
+        % (base, angles_at, re))
     return ds

@@ -343,6 +343,16 @@ C                           0 : diffuse field only (direct surface terms to
 C                               be added separately, as in OSOAA LUTs).
 C                           1 : complete field (standard).
 C
+C     ISPHER (I4) : (I) Attenuation of the direct solar beam:
+C                           0 : plane-parallel (standard),
+C                           1 : pseudo-spherical shell (PSS): slant path
+C                               of the solar beam in the spherical shell
+C                               to each level of the vertical of the
+C                               observed point (Zhai and Hu 2022).
+C
+C     EARTH_RADIUS (double) : (I) Earth radius (km) for ISPHER = 1
+C                             (default 6371 km).
+C
 C     ITRPHI (I4) : (I) Option of output type:
 C                          1 : Viewing plane for one azimuth value.
 C                          2 : Polar diagram versus the azimuth and viewing directions.
@@ -485,6 +495,7 @@ C-------------------------------------------------------------------------------
      &     IGMAX,
      &     IPOLAR,
      &     IDIRSURF,
+     &     ISPHER, EARTH_RADIUS,
      &     ITRPHI, PHIOS, PAS_PHI,
      &     IMODE_CKD_CALCUL,
      &     IER, TRACE,
@@ -943,6 +954,12 @@ C     Option for the direct reflection of the solar beam by the surface:
 C          0 : diffuse field only, 1 : complete field
       INTEGER*4 IDIRSURF
 
+C     Attenuation of the direct solar beam: 0 plane-parallel,
+C     1 pseudo-spherical shell; Earth radius (km)
+      INTEGER*4 ISPHER
+      DOUBLE PRECISION EARTH_RADIUS
+#include "SOS_SPHER.h"
+
 C     Surface options passed to the azimuth recombination (set to 0 for
 C     IDIRSURF = 0: no direct reflection term added)
       INTEGER*4 IGLI_D, IFRESNEL_D, IROUJEAN_D, IRONDEAUX_D, IBREON_D
@@ -1274,6 +1291,8 @@ Cf2py intent(out) lum_nbmu, ind_angout_fin, phi_fin, theta_fin, sca_up_fin, i_up
 Cf2py intent(out) sca_down_fin, i_down_fin, q_down_fin, u_down_fin, pol_ang_down_fin, pol_rate_down_fin, l_pol_down_fin
 Cf2py intent(out) tdir_vrai, flux_diff_down, flux_down, eplus
 Cf2py intent(out) coef_tronca
+Cf2py integer optional, intent(in) :: ispher = 0
+Cf2py double precision optional, intent(in) :: earth_radius = -999.0
 
                         
       
@@ -2498,6 +2517,14 @@ C     Option to cut the polarisation
 
 C     Option for the direct reflection of the solar beam by the surface
       IF ((IDIRSURF.LT.0).OR.(IDIRSURF.GT.1)) GOTO 2612
+
+C     Pseudo-spherical shell option and Earth radius
+      IF ((ISPHER.LT.0).OR.(ISPHER.GT.1)) GOTO 2613
+      IF (EARTH_RADIUS.EQ.CTE_NOT_DEFINED_VALUE_DBLE)
+     &    EARTH_RADIUS = CTE_DEFAULT_EARTH_RADIUS
+      IF (EARTH_RADIUS.LE.0.D+00) GOTO 2614
+      SPH_ISPHER = ISPHER
+      SPH_RE = EARTH_RADIUS
      
 C     Output level of the radiance simulations: optional
 C     If not defined: standard output:
@@ -3333,6 +3360,8 @@ C	  For the radiance computation
 	  WRITE (IDLOG,*,ERR=1303) "IGMAX ",IGMAX
 	  WRITE (IDLOG,*,ERR=1303) "IPOLAR ",IPOLAR
 	  WRITE (IDLOG,*,ERR=1303) "IDIRSURF ",IDIRSURF
+	  WRITE (IDLOG,*,ERR=1303) "ISPHER ",ISPHER
+	  WRITE (IDLOG,*,ERR=1303) "EARTH_RADIUS ",EARTH_RADIUS
 	  WRITE (IDLOG,*,ERR=1303) "ITRPHI ",ITRPHI
 	  WRITE (IDLOG,*,ERR=1303) "PHIOS ",PHIOS
 	  WRITE (IDLOG,*,ERR=1303) "PAS_PHI ",PAS_PHI	  
@@ -3612,18 +3641,33 @@ C ---       Management of the error case
             ENDIF
 
             ! CKD-weighted direct transmission TOA -> surface -> output level
+            ! (pseudo-spherical shell: solar leg with the air mass
+            ! SPH_M0 of the slant path computed by SOS_OS)
             IF (N0.GT.0) THEN
                DO J=1,LUM_NBMU
-                  AT_DIR(J) = AT_DIR(J) + AIK *
+                  IF (ISPHER.EQ.1) THEN
+                     AT_DIR(J) = AT_DIR(J) + AIK *
+     &                 DEXP(-TTOT_TRONC_TMP*SPH_M0) *
+     &                 DEXP(-(TTOT_TRONC_TMP-TAUOUT_TMP)/RMU(J))
+                  ELSE
+                     AT_DIR(J) = AT_DIR(J) + AIK *
      &                 DEXP(-TTOT_TRONC_TMP/RMU(N0)) *
      &                 DEXP(-(TTOT_TRONC_TMP-TAUOUT_TMP)/RMU(J))
+                  ENDIF
                ENDDO
             ENDIF
             ! CKD-weighted direct transmission TOA -> surface
-            TDIR_TRONC_MU(0) = TDIR_TRONC_MU(0) + 
+            IF (ISPHER.EQ.1) THEN
+               TDIR_TRONC_MU(0) = TDIR_TRONC_MU(0) + 
+     &                         AIK*DEXP(-TTOT_TRONC_TMP*SPH_M0)
+               TDIR_VRAI_MU(0) = TDIR_VRAI_MU(0) + 
+     &                         AIK*DEXP(-TTOT_VRAI_TMP*SPH_M0)
+            ELSE
+               TDIR_TRONC_MU(0) = TDIR_TRONC_MU(0) + 
      &                         AIK*DEXP(-TTOT_TRONC_TMP/XMUS)
-            TDIR_VRAI_MU(0) = TDIR_VRAI_MU(0) + 
+               TDIR_VRAI_MU(0) = TDIR_VRAI_MU(0) + 
      &                         AIK*DEXP(-TTOT_VRAI_TMP/XMUS)
+            ENDIF
             DO J=1,LUM_NBMU
                TDIR_TRONC_MU(J) = TDIR_TRONC_MU(J) + 
      &                            AIK*DEXP(-TTOT_TRONC_TMP/RMU(J))
@@ -3832,12 +3876,23 @@ C --- accumulated over the CKD terms
       IF (.NOT.ATDIR_CKD) THEN
          IF (N0.GT.0) THEN
             DO J=1,LUM_NBMU
-               AT_DIR(J) = DEXP(-TTOT_TRONC/RMU(N0))*
+               IF (ISPHER.EQ.1) THEN
+                  AT_DIR(J) = DEXP(-TTOT_TRONC*SPH_M0)*
      &                     DEXP(-(TTOT_TRONC-TAUOUT)/RMU(J))
+               ELSE
+                  AT_DIR(J) = DEXP(-TTOT_TRONC/RMU(N0))*
+     &                     DEXP(-(TTOT_TRONC-TAUOUT)/RMU(J))
+               ENDIF
             ENDDO
          ENDIF
-         TDIR_TRONC_MU(0) = DEXP(-TTOT_TRONC/XMUS)
-         TDIR_VRAI_MU(0) = DEXP(-TTOT_VRAI/XMUS)
+         IF (ISPHER.EQ.1) THEN
+            ! pseudo-spherical shell: air mass of the slant path
+            TDIR_TRONC_MU(0) = DEXP(-TTOT_TRONC*SPH_M0)
+            TDIR_VRAI_MU(0) = DEXP(-TTOT_VRAI*SPH_M0)
+         ELSE
+            TDIR_TRONC_MU(0) = DEXP(-TTOT_TRONC/XMUS)
+            TDIR_VRAI_MU(0) = DEXP(-TTOT_VRAI/XMUS)
+         ENDIF
          DO J=1,LUM_NBMU
             TDIR_TRONC_MU(J) = DEXP(-TTOT_TRONC/RMU(J))
             TDIR_VRAI_MU(J) = DEXP(-TTOT_VRAI/RMU(J))
@@ -4839,6 +4894,18 @@ C --- Check of the SOS parameters
       WRITE(6,*) '     IDIRSURF parameter in SOS_PROC'
       WRITE(6,*) '     (-SOS.DirectSurf keyword parameter - Integer)'
       WRITE(6,*) '  -->  must be equal to 0 or 1 ' 
+      GOTO 9998 
+
+ 2613 WRITE(6,*) '  SOS_PROC : ERROR_2613 on parameter value'
+      WRITE(6,*) '     ISPHER parameter in SOS_PROC'
+      WRITE(6,*) '     (-SOS.Spherical keyword parameter - Integer)'
+      WRITE(6,*) '  -->  must be equal to 0 or 1 ' 
+      GOTO 9998 
+
+ 2614 WRITE(6,*) '  SOS_PROC : ERROR_2614 on parameter value'
+      WRITE(6,*) '     EARTH_RADIUS parameter in SOS_PROC'
+      WRITE(6,*) '     (-SOS.EarthRadius keyword parameter - Float, km)'
+      WRITE(6,*) '  -->  must be positive ' 
       GOTO 9998 
 
  2611 WRITE(6,*) '  SOS_PROC : ERROR_2611 on parameter value'

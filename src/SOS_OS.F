@@ -441,6 +441,15 @@ C*  - For the aerosol scattering:
       DOUBLE PRECISION CH(0:CTE_OS_NT)  ! Attenuation of the direct solar beam
                                         ! / 4 for the aerosols + molecules mixture
 
+C* Pseudo-spherical shell (PSS) attenuation of the direct solar beam
+#include "SOS_SPHER.h"
+      DOUBLE PRECISION SOS_PSS_SLANT    ! Slant optical path (function)
+      DOUBLE PRECISION TAUS(0:CTE_OS_NT) ! Slant optical path TOA -> level
+      DOUBLE PRECISION SINS             ! Sine of the solar zenith angle
+      DOUBLE PRECISION BSURF            ! Impact parameter of the solar
+                                        ! ray reaching the surface (km)
+      DOUBLE PRECISION TDSURF           ! Direct transmission TOA -> surface
+
 C* Variables associated with the spatial and vertical integration:
       	! Radiance field of order IG-1 or IG versus the level of the profile
 	! and the direction.
@@ -837,6 +846,40 @@ C------------------------------------------------------
       DO 84 I=0,NT
          CH(I)=DEXP(-H(I)/(-TAB))/4.
   84  CONTINUE
+      TDSURF = DEXP(H(NT)/TAB)
+      SPH_M0 = -1.D+00/TAB
+
+C* Pseudo-spherical shell: slant paths of the solar beam in the
+C* spherical shell to the levels of the vertical of the observed point
+C* (CH), to the surface (TDSURF, SPH_M0), and of the beam reflected by a
+C* flat sea from the surface back to each level (SPH_FRES).
+C------------------------------------------------------------------------
+      IF (SPH_ISPHER.EQ.1) THEN
+         SINS = DSQRT(1.D+00-TAB*TAB)
+         DO 8401 I=0,NT
+            TAUS(I) = SOS_PSS_SLANT(NT,H,ZPROF,SPH_RE,
+     &                (SPH_RE+ZPROF(I))*SINS,I)
+            CH(I) = DEXP(-TAUS(I))/4.
+ 8401     CONTINUE
+         TDSURF = DEXP(-TAUS(NT))
+         IF (H(NT).GT.0.D+00) SPH_M0 = TAUS(NT)/H(NT)
+C        Reflected beam: same impact parameter as the incident ray at
+C        the surface, path from the surface up to the level I
+         BSURF = (SPH_RE+ZPROF(NT))*SINS
+         DO 8402 I=0,NT
+            SPH_FRES(I) = DEXP(-2.D+00*TAUS(NT)
+     &          + SOS_PSS_SLANT(NT,H,ZPROF,SPH_RE,BSURF,I)) / 4.
+ 8402     CONTINUE
+         IF (TRACE) THEN
+            WRITE(IDLOG,*,err=921)
+     &      '    Pseudo-spherical shell: Earth radius (km) ',SPH_RE
+            WRITE(IDLOG,*,err=921)
+     &      '    Direct transmittance TOA -> surface (PSS) : ',TDSURF
+            WRITE(IDLOG,*,err=921)
+     &      '    Solar air mass at the surface (PSS / pp) : ',
+     &      SPH_M0, -1.D+00/TAB
+         ENDIF
+      ENDIF
 
 
 C* Initialisation of the arrays for the stop test of the Fourier series
@@ -976,13 +1019,13 @@ C-------------------------
 C* Lambertian reflection at the ground. Stored in XR.
 C------------------------------------------------
             IF (RO.EQ.0..OR.IS.NE.0) GOTO 1022
-            I1(NT,K)=-RO*TAB*DEXP(H(NT)/TAB)
+            I1(NT,K)=-RO*TAB*TDSURF
             XR(K)=I1(NT,K)
 
 C* Surface reflection with BRDF / BPDF
 C---------------------------------------
  1022       IF (IMAT_SURF.EQ.1) THEN
-               RR = DEXP(H(NT)/TAB) / RMU(K)
+               RR = TDSURF / RMU(K)
 
                I1(NT,K)=  I1(NT,K) + R11(N0,K)*RR
                Q1(NT,K)=  R21(N0,K)*RR
@@ -3133,6 +3176,9 @@ C*-----------------------------------------------------------------------
 
       DOUBLE PRECISION MUS               ! Cosine of the solar zenith angle.
       DOUBLE PRECISION H(0:CTE_OS_NT)    !  Optical thickness for each level.
+
+C* Pseudo-spherical shell: attenuations SPH_FRES set by SOS_OS
+#include "SOS_SPHER.h"
            
       DOUBLE PRECISION YR   ! Percentage of molecules at level K of the profile.
       DOUBLE PRECISION YYR  ! Percentage of molecules at level K+1 of the profile.
@@ -3275,14 +3321,22 @@ C* Phase matrix elements for the molecules + aerosols mixture
 	     
 	     
 C* Source function for the upward field
-            COEFK   = COEFNT * DEXP(-H(K)/MUS)
+            IF (SPH_ISPHER.EQ.1) THEN
+               COEFK = SPH_FRES(K)
+            ELSE
+               COEFK = COEFNT * DEXP(-H(K)/MUS)
+            ENDIF
 	    
             I2(K,J)= COEFK * ( F11sun*BP0MJ + F12sun*GRMJ0 )		
             Q2(K,J)= COEFK * (  F11sun*GR0MJ + F12sun*ARR0MJ )
             U2(K,J)= COEFK * (  F11sun*GT0MJ + F12sun*ARTMJ0 )		
        
 C* Source function for the downward field
-            COEFKP1 = COEFNT * DEXP(-H(K+1)/MUS) 
+            IF (SPH_ISPHER.EQ.1) THEN
+               COEFKP1 = SPH_FRES(K+1)
+            ELSE
+               COEFKP1 = COEFNT * DEXP(-H(K+1)/MUS)
+            ENDIF
 	    
             I2(K+1,-J)=  COEFKP1 * ( F11sun*BP0J + F12sun*GRJ0 )
             Q2(K+1,-J)=  COEFKP1 * ( F11sun*GR0J + F12sun*ARR0J )
@@ -4016,3 +4070,98 @@ C------------------------------------------------------------------------
 
       RETURN
       END  	!END OF PROCEDURE SOS_AJOUT_QUEUE
+
+
+
+C==============================================================================
+C PROCEDURE: SOS_PSS_SLANT
+C ==========
+C  Optical path from the TOA to the level K of the profile along a straight
+C  ray of impact parameter B (km): the local zenith angle of the ray at the
+C  radius R is ASIN(B/R) (law of sines, Zhai and Hu 2022, Eqs. 4-5).
+C  For the direct solar beam reaching the level K of the vertical of the
+C  observed point (pseudo-spherical shell), B = (RE + Z(K)) SIN(thetas).
+C
+C        SOS_PSS_SLANT = INTEGRAL  dTAU(z) * R / SQRT(R^2 - B^2)
+C
+C  from the TOA down to the radius RE + Z(K). In each layer, the optical
+C  depth is interpolated log-linearly in altitude (exponential profile,
+C  as Profile.refine of the Python module sosabs.spherical_shell); in the
+C  top layer, where H(0) = 0, the scale height of the layer below is
+C  used. Each layer is split in NSUB sublayers (midpoint rule on the
+C  local secant).
+C
+C  Limits: B = 0 gives H(K); RE -> infinity gives H(K) / mus.
+C  The ray must stay above its tangent point: B < RE + Z(K).
+C
+C  Description of parameters
+C  --------------------------
+C    NT    (I4)     (I) : Number of layers of the profile.
+C    H     (double) (I) : Optical depth of the levels (0 at the TOA).
+C    Z     (double) (I) : Altitude of the levels (km), decreasing.
+C    RE    (double) (I) : Earth radius (km).
+C    B     (double) (I) : Impact parameter of the ray (km).
+C    K     (I4)     (I) : Level index (0 = TOA, NT = surface).
+C
+C  MOD: 2026-12-04 : creation (branch feature/pseudo-spherical, after
+C                    OSOAA_PSS_SLANT of OSOAA_profile)
+C==============================================================================
+      DOUBLE PRECISION FUNCTION SOS_PSS_SLANT(NT,H,Z,RE,B,K)
+
+      IMPLICIT NONE
+
+      INTEGER*4 NSUB
+      PARAMETER(NSUB=200)
+
+      INTEGER*4 NT, K
+      DOUBLE PRECISION H(0:CTE_OS_NT), Z(0:CTE_OS_NT)
+      DOUBLE PRECISION RE, B
+
+      DOUBLE PRECISION ZA, ZB, TA, TB, HS, E, F
+      DOUBLE PRECISION Z0, Z1, T0, T1, RM, ARG, SUM
+      INTEGER*4 L, J, MODE
+
+      SUM = 0.D+00
+      DO 10 L=1,K
+         ZA = Z(L-1)
+         ZB = Z(L)
+         TA = H(L-1)
+         TB = H(L)
+         IF ((TB.LE.TA).OR.(ZA.LE.ZB)) GOTO 10
+C        MODE 1: log-linear; 2: exponential with the scale height of
+C        the layer below (top layer); 3: linear
+         MODE = 3
+         IF (TA.GT.0.D+00) THEN
+            MODE = 1
+         ELSE IF (L.LT.NT) THEN
+            IF ((H(L+1).GT.TB).AND.(Z(L).GT.Z(L+1))) THEN
+               HS = (Z(L)-Z(L+1)) / DLOG(H(L+1)/TB)
+               E = DEXP(-(ZA-ZB)/HS)
+               MODE = 2
+            ENDIF
+         ENDIF
+         Z0 = ZA
+         T0 = TA
+         DO 20 J=1,NSUB
+            F = DBLE(J)/DBLE(NSUB)
+            Z1 = ZA + (ZB-ZA)*F
+            IF (MODE.EQ.1) THEN
+               T1 = TA*(TB/TA)**F
+            ELSE IF (MODE.EQ.2) THEN
+               T1 = TB*(DEXP(-(Z1-ZB)/HS)-E)/(1.D+00-E)
+            ELSE
+               T1 = TA + (TB-TA)*F
+            ENDIF
+            RM = RE + 0.5D+00*(Z0+Z1)
+            ARG = RM*RM - B*B
+            IF (ARG.LE.0.D+00) ARG = 1.D-30
+            SUM = SUM + (T1-T0) * RM / DSQRT(ARG)
+            Z0 = Z1
+            T0 = T1
+   20    CONTINUE
+   10 CONTINUE
+
+      SOS_PSS_SLANT = SUM
+
+      RETURN
+      END   !END OF THE FUNCTION SOS_PSS_SLANT

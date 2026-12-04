@@ -382,6 +382,11 @@ C    --> constant specific to the program SOS_OS
 C------------------------------------------------------------
 #define CTE_DEFAULT_IGMAX 100
 
+C Default Earth radius (km) for the pseudo-spherical shell option
+C (-SOS.Spherical 1)
+C--------------------------------------------------------------
+#define CTE_DEFAULT_EARTH_RADIUS 6371.D+00
+
 
 C Convergence threshold of the geometric series
 C    --> constant specific to the program SOS_OS

@@ -7,7 +7,10 @@ I.   the single scattering radiance at the top of the atmosphere (TOA) is
      computed exactly in a spherical-shell atmosphere,
      :func:`single_scattering` with ``geometry="spherical"``;
 II.  the ratio of the total to the single scattering radiance is taken from
-     the plane-parallel code;
+     the host code, run plane-parallel or, better, with the classical
+     pseudo-spherical (PSS) attenuation of the direct solar beam
+     (``base="pss"`` of :func:`ipss_factor`; on the Korkin et al. 2020
+     benchmark at SZA 84.26 deg, tau = 1: 2.1 % instead of 4.4 %);
 III. this ratio is assumed to be the same in both geometries (Eq. 7a), and
      the polarized components keep their plane-parallel ratios to I
      (Eq. 7b-d), :func:`ipss`.
@@ -522,8 +525,8 @@ def _ss_spherical(profile, sza, vza, raa, angles_at, re, ngauss, max_dtau,
 
 
 def ipss_factor(profile, sza, vza, raa, angles_at="toa", re=RE_EARTH,
-                geometry="spherical", **kw):
-    """Correction factor ``I1_ss / I1_pp`` of Eq. 7a (Zhai and Hu 2022).
+                geometry="spherical", base="plane", **kw):
+    """Correction factor ``I1_ss / I1_base`` of Eq. 7a (Zhai and Hu 2022).
 
     Parameters
     ----------
@@ -537,20 +540,28 @@ def ipss_factor(profile, sza, vza, raa, angles_at="toa", re=RE_EARTH,
     geometry : {"spherical", "pss"}
         Numerator: exact spherical single scattering (IPSS) or classical
         pseudo-spherical one (diagnostics).
+    base : {"plane", "pss"}
+        Geometry of the host-code run whose radiance is multiplied by the
+        factor: plane-parallel, or pseudo-spherical attenuation of the
+        direct solar beam (SOS-ABS ``-SOS.Spherical 1``, OSOAA
+        ``-ATM.Spherical 1``). The denominator is the single scattering of
+        that geometry, computed with the same integrator.
 
     Returns
     -------
     array (nvza, nraa)
-        The plane-parallel single scattering of the denominator uses the
-        angles of the anchor point, as the host code does.
+        The single scattering of the denominator uses the angles of the
+        anchor point, as the host code does.
     """
+    if base not in ("plane", "pss"):
+        raise ValueError("base: plane or pss")
     vza = np.atleast_1d(np.asarray(vza, dtype=float))
     raa = np.atleast_1d(np.asarray(raa, dtype=float))
     out = np.empty((vza.size, raa.size))
     for i, v in enumerate(vza):
         phi = raa + 180.0 if v < 0 else raa
         i_pp = single_scattering(profile, sza, abs(v), phi,
-                                 geometry="plane")
+                                 geometry=base, re=re, **kw)
         i_ss = single_scattering(profile, sza, abs(v), phi,
                                  geometry=geometry, angles_at=angles_at,
                                  re=re, **kw)

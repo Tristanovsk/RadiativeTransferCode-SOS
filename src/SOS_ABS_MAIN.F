@@ -886,6 +886,22 @@ C                  0 : diffuse field only (direct surface terms to be
 C                      added separately, as in the OSOAA LUTs).
 C                  1 : complete field.
 C
+C    Keyword  : -SOS.Spherical
+C    ----------------------
+C       Status : Optionnal
+C       Value :  Attenuation of the direct solar beam.
+C                  If not defined : 0 is the default value attributed
+C                  0 : plane-parallel.
+C                  1 : pseudo-spherical shell (PSS): slant path of the
+C                      solar beam in the spherical shell to each level
+C                      of the vertical of the observed point.
+C
+C    Keyword  : -SOS.EarthRadius
+C    ----------------------
+C       Status : Optionnal
+C       Value :  Earth radius (km) for -SOS.Spherical 1.
+C                  If not defined : 6371 km.
+C
 C    Keyword  : -SOS.Ipolar 
 C    ----------------------   
 C       Status : Optionnal   
@@ -1197,6 +1213,10 @@ C --- Variables related to the SOS computations
       INTEGER*4 IDIRSURF  ! Direct reflection of the sun by the surface
                           ! 0 : diffuse field only, 1 : complete field.
 
+      INTEGER*4 ISPHER    ! Attenuation of the direct solar beam
+                          ! 0 : plane-parallel, 1 : pseudo-spherical.
+      DOUBLE PRECISION EARTH_RADIUS ! Earth radius (km), ISPHER = 1
+
       INTEGER*4 IMODE_CKD_CALCUL ! Option of the mode of application of the CKD decomposition
                                  ! 1 : Finest computation with one radiance computation per order of the decomposition
                                  !     then recomposition with the CKD weighting.
@@ -1468,6 +1488,11 @@ C     Option to cut the polarisation: optional (computation with polarisation by
 C     Direct reflection of the solar beam by the surface: optional
 C     (complete field by default)
       IDIRSURF=1
+
+C     Attenuation of the direct solar beam: optional (plane-parallel by
+C     default), Earth radius (default value set by SOS_PROC)
+      ISPHER=0
+      EARTH_RADIUS=CTE_NOT_DEFINED_VALUE_DBLE
 
 C     Maximum number of scatterings
       IGMAX=CTE_DEFAULT_IGMAX
@@ -2063,6 +2088,18 @@ C         of the result files
             KEYWORD_VALID=1
          ENDIF	 
 
+         IF (KEYWORD.EQ."-SOS.Spherical") THEN
+	     CALL GETARG (NPARAM+1,PROG_ARG)  !Pseudo-spherical shell option
+            READ(PROG_ARG,*,ERR=609) ISPHER
+            KEYWORD_VALID=1
+         ENDIF	 
+
+         IF (KEYWORD.EQ."-SOS.EarthRadius") THEN
+	     CALL GETARG (NPARAM+1,PROG_ARG)  !Earth radius (km)
+            READ(PROG_ARG,*,ERR=610) EARTH_RADIUS
+            KEYWORD_VALID=1
+         ENDIF	 
+
          IF (KEYWORD.EQ."-SOS.Ipolar") THEN
 	     CALL GETARG (NPARAM+1,PROG_ARG)  !Option to cut the polarisation
             READ(PROG_ARG,*,ERR=603) IPOLAR
@@ -2234,6 +2271,7 @@ C     Call of the subroutine SOS_PROC
      &     K1_ROUJEAN, K2_ROUJEAN, ALPHA_NADAL, BETA_NADAL,
      &     COEF_C_MAIGNAN, RHO, FICSURF, FICSOS_LOG, FICSOS_RES_BIN,
      &     FICTRANS, FICFLUX, ZOUT, IGMAX, IPOLAR, IDIRSURF,
+     &     ISPHER, EARTH_RADIUS,
      &     ITRPHI, PHIOS,
      &     PAS_PHI, IMODE_CKD_CALCUL,
      &     IER, TRACE,
@@ -2982,6 +3020,16 @@ C --- SOS parameters
  607  WRITE(6,*) '  SOS_MAIN : ERROR_607 on argument loading'
       WRITE(6,*) '  --> Check required formats for '
       WRITE(6,*) '   -SOS.DirectSurf : Direct surface reflection (I2)'
+      GOTO 9998	 
+
+ 609  WRITE(6,*) '  SOS_MAIN : ERROR_609 on argument loading'
+      WRITE(6,*) '  --> Check required formats for '
+      WRITE(6,*) '   -SOS.Spherical : Pseudo-spherical shell (I2)'
+      GOTO 9998	 
+
+ 610  WRITE(6,*) '  SOS_MAIN : ERROR_610 on argument loading'
+      WRITE(6,*) '  --> Check required formats for '
+      WRITE(6,*) '   -SOS.EarthRadius : Earth radius in km (Float)'
       GOTO 9998	 
 
  604  WRITE(6,*) '  SOS_MAIN : ERROR_604 on argument loading'

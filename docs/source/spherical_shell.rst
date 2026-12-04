@@ -59,9 +59,43 @@ miss the ground: above 79° for a TOA at 120 km).
                       angles_at="toa")
 
 Scope: upward radiance at the TOA; the downward field stays
-plane-parallel. The factor is computed for the atmosphere above a black
+plane-parallel (with ``base="pss"``, pseudo-spherical). The factor is computed for the atmosphere above a black
 surface; with a reflecting surface it is applied to the whole signal, a case
 Zhai and Hu did not test.
+
+Pseudo-spherical shell in SOS-ABS
+---------------------------------
+
+``-SOS.Spherical 1`` (``ispher``, :doc:`parameters`) attenuates the direct
+solar beam along its slant path in the spherical shell (Earth radius
+``-SOS.EarthRadius``, default 6371 km), to each level of the vertical of
+the observed point (classical PSS, Caudill et al. 1997). Multiple
+scattering and the viewing paths stay plane-parallel. The slant optical
+paths (function ``SOS_PSS_SLANT`` in ``SOS_OS.F``) use the same profile model
+as ``Profile.refine``: optical depth log-linear in altitude in each layer,
+scale height of the layer below in the top layer. Changed terms:
+
+- the single scattering source (``CH`` in ``SOS_OS``);
+- the direct illumination of the surface (Lambertian, BRDF/BPDF boundary
+  condition), and the sun glint, Fresnel and BRDF/BPDF terms added at the
+  azimuth recombination (solar leg of ``AT_DIR`` in ``SOS_PROC``);
+- the flat-sea Fresnel source: incident ray, then the reflected ray from
+  the surface back to each level, with the impact parameter of the
+  incident ray at the surface;
+- the direct transmission and fluxes at the surface (air mass of the slant
+  path applied to the true and truncated optical thicknesses).
+
+The diffuse transmissions of ``-SOS.Trans`` for the viewing directions
+(reciprocity) stay plane-parallel. With ``-SOS.Spherical 0`` the results
+are byte-identical to the previous version. Checks: Earth radius
+:math:`10^9` km gives the plane-parallel results to the precision of the
+output files (Lambertian, rough and flat sea, aerosols, CKD absorption); the
+direct transmission and the first order agree with ``spherical_shell`` to
+:math:`2 \times 10^{-4}`.
+
+``run_ipss`` uses this run as the base of IPSS by default
+(``base="pss"``): the factor is then :math:`I_{1,ss}/I_{1,pss}`, the
+single scattering of the PSS run being computed by the same integrator.
 
 Validation
 ----------
@@ -71,58 +105,80 @@ values of Korkin et al. (2020), homogeneous Rayleigh atmosphere 0-100 km,
 optical thickness 0.25 and 1, 243 geometries including limb views: largest
 difference 0.064 %, mean 0.009 % (``python/tests/test_spherical_shell.py``).
 
-Total radiance: SOS-ABS scalar plane-parallel radiance (built with
-``CTE_MDF 0``, no depolarisation, as in the benchmark) corrected by IPSS,
-against the Monte Carlo totals; largest error (%) for viewing zenith
-angles up to 70° at the TOA (``python/tests/korkin2020_ipss_benchmark.py``):
+Total radiance: SOS-ABS scalar radiance (built with ``CTE_MDF 0``, no
+depolarisation, as in the benchmark) against the Monte Carlo totals;
+largest error (%) for viewing zenith angles up to 70° at the TOA
+(``python/tests/korkin2020_ipss_benchmark.py --pss``). Columns: plane-parallel
+run; plane-parallel run times the single scattering PSS factor; IPSS on the
+plane-parallel run (Zhai and Hu as written); full PSS run
+(``-SOS.Spherical 1``); IPSS on the PSS run (default of ``run_ipss``).
 
 .. list-table::
    :header-rows: 1
 
    * - :math:`\tau`
      - SZA (TOA)
-     - plane-parallel
-     - PSS (single scattering)
-     - IPSS
+     - pp
+     - pp × PSS ss
+     - IPSS (pp)
+     - PSS
+     - **IPSS (PSS)**
    * - 0.25
      - 0
      - 4.1
      - 4.1
      - 0.09
+     - 4.1
+     - **0.09**
    * - 0.25
      - 70.47
      - 6.3
      - 5.4
      - 0.23
+     - 5.4
+     - **0.25**
    * - 0.25
      - 84.26
      - 23.8
      - 11.0
      - 1.03
+     - 10.3
+     - **0.53**
    * - 1
      - 0
      - 1.1
      - 1.1
      - 0.08
+     - 1.1
+     - **0.08**
    * - 1
      - 70.47
      - 4.7
      - 3.8
      - 0.94
+     - 3.3
+     - **0.45**
    * - 1
      - 84.26
      - 16.6
      - 9.5
      - 4.4
+     - 7.4
+     - **2.05**
 
-For :math:`\tau = 0.25` the IPSS errors are those of Zhai and Hu (Fig. 2c:
-< 0.1, 0.3 and 1 %). For :math:`\tau = 1` at 84.26° the error (-2.8 % at
-nadir, -4.4 % at most) is larger than their ±2 % (Fig. 3c). One
-explanation to test: their plane-parallel ratio may come from a run in
-pseudo-spherical mode. The "PSS (single scattering)" column applies the
-single-scattering PSS factor to the plane-parallel run; the full PSS needs
-the solar attenuation of the Fortran code (``CH`` in ``SOS_OS``), which is
-not implemented yet.
+On the plane-parallel base, the IPSS errors at :math:`\tau = 0.25` are
+those of Zhai and Hu (Fig. 2c: < 0.1, 0.3 and 1 %), but at :math:`\tau = 1`
+and 84.26° the error (4.4 %) is twice their ±2 % (Fig. 3c). With the ratio
+of total to single scattering taken from a PSS run, the error at 84.26°
+drops to 0.53 and 2.05 %, the values of Zhai and Hu: their "plane-parallel"
+ratio is probably computed with the PSS attenuation of RTSOS, which they
+implemented. Near the ground, at large solar zenith angles, the multiple
+scattering source is less attenuated in a spherical shell, and the PSS run
+captures this.
+
+For the PSS columns, the benchmark build also replaces the altitudes of
+the SOS-ABS levels by those of the homogeneous 0-100 km atmosphere of the
+benchmark (see the script header).
 
 References
 ----------
@@ -130,6 +186,9 @@ References
 - Zhai P.-W., Hu Y. (2022). An improved pseudo spherical shell algorithm
   for vector radiative transfer. JQSRT 282, 108132,
   doi:10.1016/j.jqsrt.2022.108132.
+- Caudill T. R. et al. (1997). Evaluation of the pseudo-spherical
+  approximation for backscattered ultraviolet radiances and ozone
+  retrieval. JGR 102(D3), 3881-3890, doi:10.1029/96JD03266.
 - Korkin S. et al. (2020). Revised and extended benchmark results for
   Rayleigh scattering of sunlight in spherical atmospheres. JQSRT 254,
   107181, doi:10.1016/j.jqsrt.2020.107181; data doi:10.17632/y92b2h27jv.1
