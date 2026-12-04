@@ -1,0 +1,110 @@
+"""Tests of sosabs.spherical_shell (IPSS core, Zhai and Hu 2022).
+
+No SOS-ABS run is needed: ``pytest python/tests``.
+"""
+
+import os
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from sosabs import spherical_shell as ss
+
+DATA = os.path.join(os.path.dirname(__file__), "data")
+
+
+@pytest.fixture(scope="module")
+def homog():
+    return {tau: ss.Profile.homogeneous(tau) for tau in (0.25, 1.0)}
+
+
+def test_nadir_sun_and_view_equal_plane_parallel(homog):
+    p = homog[0.25]
+    i_sph = ss.single_scattering(p, 0.0, 0.0, 0.0)
+    i_pp = ss.single_scattering(p, 0.0, 0.0, 0.0, geometry="plane")
+    assert i_sph == pytest.approx(i_pp, rel=1e-10)
+
+
+@pytest.mark.parametrize("re, tol", [(6371e2, 3e-4), (6371e6, 1e-6)])
+def test_large_radius_tends_to_plane_parallel(homog, re, tol):
+    p = homog[0.25]
+    raa = np.array([0.0, 90.0, 180.0])
+    i_sph = ss.single_scattering(p, 60.0, 50.0, raa, re=re)
+    i_pp = ss.single_scattering(p, 60.0, 50.0, raa, geometry="plane")
+    np.testing.assert_allclose(i_sph, i_pp, rtol=tol)
+
+
+def test_plane_parallel_analytic_homogeneous(homog):
+    """Single layer formula: I = w P / 4 * mus / (mus + muv) (1 - e^-tau m)."""
+    p = ss.Profile.homogeneous(0.25, nlayers=1)
+    sza, vza, raa = 40.0, 30.0, 60.0
+    mus, muv = np.cos(np.radians([sza, vza]))
+    mu = np.cos(np.radians(ss.scattering_angle(sza, vza, raa)))
+    ref = (ss.rayleigh_p11()(mu) / 4 * mus / (mus + muv)
+           * (1 - np.exp(-0.25 * (1 / mus + 1 / muv))))
+    assert ss.single_scattering(p, sza, vza, raa, geometry="plane") == \
+        pytest.approx(ref, rel=1e-12)
+
+
+def test_phase_functions_normalised():
+    mu, w = np.polynomial.legendre.leggauss(64)
+    for f in (ss.rayleigh_p11(0.0), ss.rayleigh_p11(0.0279)):
+        assert 0.5 * np.sum(w * f(mu)) == pytest.approx(1.0, rel=1e-12)
+    ang = np.linspace(0, 180, 721)
+    tab = ss.tabulated_p11(ang, 3 * np.exp(-ang / 30))
+    assert 0.5 * np.sum(w * tab(mu)) == pytest.approx(1.0, rel=1e-3)
+
+
+def test_refine_conserves_optical_thickness():
+    p = ss.Profile.exponential(0.25, tau_aer=0.2, phase_aer=ss.rayleigh_p11())
+    coarse = ss.Profile(p.z[::20], np.add.reduceat(p.dtau_ext, np.arange(
+        0, p.dtau_ext.size, 20)), {k: np.add.reduceat(v, np.arange(
+            0, v.size, 20)) for k, v in p.dtau_sca.items()}, p.phase)
+    fine = coarse.refine(0.5)
+    assert fine.tau_levels[-1] == pytest.approx(coarse.tau_levels[-1])
+    for k in coarse.dtau_sca:
+        assert fine.dtau_sca[k].sum() == pytest.approx(
+            coarse.dtau_sca[k].sum())
+    # log-linear refinement recovers the exponential profile
+    np.testing.assert_allclose(
+        np.interp(-fine.z, -p.z, p.tau_levels), fine.tau_levels,
+        rtol=2e-2, atol=1e-6 * p.tau_levels[-1])
+
+
+def test_sun_below_horizon_gives_infinite_slant_path(homog):
+    p = homog[0.25]
+    point = np.array([0.0, 0.0, ss.RE_EARTH + 1.0])
+    sun = np.array([np.sin(np.radians(95)), 0.0, np.cos(np.radians(95))])
+    assert np.isinf(ss.slant_optical_depth(point, sun, p))
+
+
+def test_single_scattering_korkin2020(homog):
+    """Exact spherical single scattering vs the Monte Carlo (MYSTIC) values
+    of Korkin et al. (2020), limb views (vza >= 80 at TOA) included."""
+    df = pd.read_csv(os.path.join(DATA, "korkin2020_single_scattering.csv"),
+                     comment="#")
+    calc = np.array([float(ss.single_scattering(homog[r.tau], r.sza, r.vza,
+                                                r.phi))
+                     for r in df.itertuples()])
+    err = np.abs(calc / df.I.values - 1)
+    assert err.max() < 1e-3          # 0.064 % max at the MC noise level
+    assert err.mean() < 2e-4
+
+
+def test_pss_errors_zhai_hu_fig2(homog):
+    """PSS / IPSS single scattering at vza = 70 (TOA), tau = 0.25: close to
+    the PSS errors of Zhai and Hu (2022) Fig. 2b (-4; -6/-4/-2;
+    -11/-4/+5 % for phi = 0/90/180)."""
+    p = homog[0.25]
+    expected = {0.0: [-4, -4, -4], 70.47: [-6, -4, -2], 84.26: [-11, -4, 5]}
+    for sza, ref in expected.items():
+        f_ss = ss.ipss_factor(p, sza, 70.0, [0, 90, 180])[0]
+        f_ps = ss.ipss_factor(p, sza, 70.0, [0, 90, 180], geometry="pss")[0]
+        np.testing.assert_allclose(100 * (f_ps / f_ss - 1), ref, atol=1.0)
+
+
+def test_ipss_keeps_polarization_ratios():
+    i, q, u = 0.2, -0.05, 0.01
+    I, Q, U = ss.ipss(1.3, i, q, u)
+    assert (I, Q / I, U / I) == pytest.approx((0.26, q / i, u / i))
