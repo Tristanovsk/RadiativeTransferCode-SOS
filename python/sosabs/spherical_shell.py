@@ -339,6 +339,97 @@ def slant_optical_depth(p, u, profile, re=RE_EARTH, chunk=4_000_000):
     return out.reshape(shape)
 
 
+class _SlantTable:
+    """Tabulated slant optical paths to the TOA of a :class:`Profile`.
+
+    For a straight ray of impact parameter ``b`` (km), ``F_j(b)`` is the
+    optical path from the level radius ``R_j = re + z_j`` outward to the
+    TOA. It is tabulated versus ``x`` with ``u = sqrt(R_j^2 - b^2) =
+    R_j x^2`` (smooth near grazing rays, ``u -> 0``), ``nx`` points, and
+    interpolated linearly. A point at radius ``r`` in the layer ``L``
+    (``R_{L+1} <= r <= R_L``), seeing the sun at the local zenith cosine
+    ``mu``, has the slant path
+
+    - ``mu >= 0``: ``F_L(b) + beta_L (u_L - r mu)``;
+    - ``mu < 0``: ``2 T(b) - [F_L(b) + beta_L (u_L + r mu)]``, with ``T(b)``
+      the path from the tangent point (radius ``b``) to the TOA, or
+      ``inf`` when the tangent point is below the bottom of the profile.
+
+    Exact for the homogeneous layers of the profile, up to the
+    interpolation in ``x`` (relative error ~1e-6, see the tests).
+    """
+
+    def __init__(self, profile, re, nx=2001):
+        self.R = re + profile.z                          # (N+1,) decreasing
+        self.beta = profile.beta_ext                     # (N,)
+        self.nx = nx
+        x = np.linspace(0.0, 1.0, nx)
+        n = self.R.size
+        F = np.zeros((n, nx))
+        for j in range(1, n):
+            u2 = (self.R[j] * x * x) ** 2                # (nx,)
+            # R_k^2 - R_j^2 for the levels above j, as a product (precision)
+            d = (self.R[:j + 1] - self.R[j]) * (self.R[:j + 1] + self.R[j])
+            sq = np.sqrt(d[:, None] + u2[None, :])       # (j+1, nx)
+            F[j] = self.beta[:j] @ (sq[:-1] - sq[1:])
+        self.F = F
+
+    def _interp(self, j, u):
+        """F_j at u (arrays of the same shape)."""
+        x = np.sqrt(np.clip(u / self.R[j], 0.0, 1.0))
+        t = x * (self.nx - 1)
+        i0 = np.minimum(t.astype(int), self.nx - 2)
+        w = t - i0
+        return self.F[j, i0] * (1.0 - w) + self.F[j, i0 + 1] * w
+
+    def tau(self, r, mu, layer):
+        """Slant optical path to the TOA (broadcast arrays)."""
+        r, mu, layer = np.broadcast_arrays(r, mu, layer)
+        R, beta = self.R, self.beta
+        rmu = r * mu
+        b2 = np.maximum(r * r - rmu * rmu, 0.0)
+        uL = np.sqrt(np.maximum((R[layer] - r) * (R[layer] + r)
+                                + rmu * rmu, 0.0))
+        up = self._interp(layer, uL) + beta[layer] * (uL - np.abs(rmu))
+        out = up
+        down = mu < 0
+        if np.any(down):
+            b = np.sqrt(b2[down])
+            hidden = b <= R[-1]
+            # layer containing the tangent point: R_{t+1} <= b < R_t
+            t = np.clip(np.searchsorted(-R, -b, side="right") - 1, 0,
+                        beta.size - 1)
+            ut = np.sqrt(np.maximum((R[t] - b) * (R[t] + b), 0.0))
+            tan = self._interp(t, ut) + beta[t] * ut
+            # from the point down to the tangent point (tan - up), then up
+            # to the TOA (tan)
+            val = 2.0 * tan - up[down]
+            out = out.copy()
+            out[down] = np.where(hidden, np.inf, val)
+        return out
+
+
+def _slant_table(profile, re, nx=2001):
+    """Cached :class:`_SlantTable` of a profile."""
+    cache = profile.__dict__.setdefault("_slant_cache", {})
+    key = (float(re), int(nx))
+    if key not in cache:
+        cache[key] = _SlantTable(profile, re, nx)
+    return cache[key]
+
+
+def _sun_tau(profile, pts, layer, s, re, exact):
+    """Slant optical path of the solar beam from the points ``pts`` (Q, 3)
+    of the layers ``layer`` (Q,), for the solar directions ``s`` (A, 3):
+    (A, Q)."""
+    if exact:
+        return slant_optical_depth(pts[None, :, :], s[:, None, :], profile,
+                                   re)
+    r = np.linalg.norm(pts, axis=1)                          # (Q,)
+    mu = (s @ pts.T) / r[None, :]                            # (A, Q)
+    return _slant_table(profile, re).tau(r[None, :], mu, layer[None, :])
+
+
 def _gauss(n):
     x, w = np.polynomial.legendre.leggauss(n)
     return 0.5 * (x + 1.0), 0.5 * w
@@ -346,7 +437,7 @@ def _gauss(n):
 
 def single_scattering(profile, sza, vza, raa, geometry="spherical",
                       angles_at="toa", re=RE_EARTH, ngauss=8, max_dtau=0.05,
-                      e0=np.pi):
+                      e0=np.pi, exact=False):
     """Single scattering radiance I at the TOA (black surface).
 
     Parameters
@@ -372,6 +463,11 @@ def single_scattering(profile, sza, vza, raa, geometry="spherical",
         each crosses at most ``max_dtau`` of optical thickness.
     e0 : float
         Solar irradiance (pi: normalised radiance pi L / E0).
+    exact : bool
+        Slant paths of the solar beam by ray / shell intersections
+        (:func:`slant_optical_depth`, cost proportional to the number of
+        layers) instead of the tabulated ones (:class:`_SlantTable`,
+        computed once per profile and Earth radius; default).
 
     Returns
     -------
@@ -382,10 +478,11 @@ def single_scattering(profile, sza, vza, raa, geometry="spherical",
     if geometry == "plane":
         out = _ss_plane(profile, sza, vza, raa_arr, e0)
     elif geometry == "pss":
-        out = _ss_pss(profile, sza, vza, raa_arr, re, ngauss, max_dtau, e0)
+        out = _ss_pss(profile, sza, vza, raa_arr, re, ngauss, max_dtau, e0,
+                      exact)
     elif geometry == "spherical":
         out = _ss_spherical(profile, sza, vza, raa_arr, angles_at, re,
-                            ngauss, max_dtau, e0)
+                            ngauss, max_dtau, e0, exact)
     else:
         raise ValueError("geometry: spherical, plane or pss")
     return out[0] if np.ndim(raa) == 0 else out.reshape(np.shape(raa))
@@ -428,27 +525,29 @@ def _segments(profile, a, d, t_end, re, ngauss, max_dtau):
     knots = np.unique(np.concatenate([[0.0, t_end], cross]))
     x, w = _gauss(ngauss)
     beta_ext = profile.beta_ext
-    ts, ws, ls, taus = [], [], [], []
-    tau0 = 0.0
-    for t0, t1 in zip(knots[:-1], knots[1:]):
-        rm = np.linalg.norm(a + 0.5 * (t0 + t1) * d)
-        layer = int(np.clip(np.searchsorted(-radii, -rm) - 1, 0,
-                            beta_ext.size - 1))
-        be = beta_ext[layer]
-        nsub = max(1, int(np.ceil(be * (t1 - t0) / max_dtau)))
-        edges = np.linspace(t0, t1, nsub + 1)
-        dt = np.diff(edges)
-        tq = (edges[:-1, None] + x[None, :] * dt[:, None]).ravel()
-        ts.append(tq)
-        ws.append((w[None, :] * dt[:, None]).ravel())
-        ls.append(np.full(tq.size, layer))
-        taus.append(tau0 + be * (tq - t0))
-        tau0 += be * (t1 - t0)
-    return (np.concatenate(ts), np.concatenate(ws), np.concatenate(ls),
-            np.concatenate(taus))
+    t0, t1 = knots[:-1], knots[1:]
+    dt = t1 - t0
+    tm = 0.5 * (t0 + t1)
+    rm = np.sqrt(np.dot(a, a) + 2.0 * tm * b + tm * tm)        # |a + tm d|
+    layer = np.clip(np.searchsorted(-radii, -rm) - 1, 0, beta_ext.size - 1)
+    be = beta_ext[layer]
+    tau_start = np.concatenate([[0.0], np.cumsum(be * dt)[:-1]])
+    # sub-segments crossing at most max_dtau of optical thickness
+    nsub = np.maximum(1, np.ceil(be * dt / max_dtau).astype(int))
+    seg = np.repeat(np.arange(dt.size), nsub)
+    first = np.repeat(np.cumsum(nsub) - nsub, nsub)
+    j = np.arange(seg.size) - first                            # rank in seg
+    width = dt[seg] / nsub[seg]
+    start = t0[seg] + j * width
+    tq = (start[:, None] + x[None, :] * width[:, None]).ravel()
+    wq = (w[None, :] * width[:, None]).ravel()
+    lq = np.repeat(layer[seg], x.size)
+    sq = np.repeat(seg, x.size)
+    taus = tau_start[sq] + be[sq] * (tq - t0[sq])
+    return tq, wq, lq, taus
 
 
-def _ss_pss(profile, sza, vza, raa, re, ngauss, max_dtau, e0):
+def _ss_pss(profile, sza, vza, raa, re, ngauss, max_dtau, e0, exact=False):
     """Pseudo-spherical single scattering: spherical solar path from the
     vertical of the sensor, plane-parallel viewing path."""
     muv = np.cos(np.radians(vza))
@@ -460,14 +559,14 @@ def _ss_pss(profile, sza, vza, raa, re, ngauss, max_dtau, e0):
                                  re, ngauss, max_dtau)
     s = np.array([np.sin(np.radians(sza)), 0.0, np.cos(np.radians(sza))])
     pts = a[None, :] + t[:, None] * d[None, :]
-    tsun = slant_optical_depth(pts, s[None, :], profile, re)
+    tsun = _sun_tau(profile, pts, layer, s[None, :], re, exact)[0]
     weight = w * np.exp(-tsun - tau / muv) / muv               # (Q,)
     p_sca = _phase_sca(profile, mu_scat, profile.beta_sca)     # (A, N)
     return e0 / (4.0 * np.pi) * (p_sca[:, layer] @ weight)
 
 
 def _ss_spherical(profile, sza, vza, raa, angles_at, re, ngauss, max_dtau,
-                  e0):
+                  e0, exact=False):
     """Exact spherical-shell single scattering, vectorised over azimuth.
 
     Frame of the anchor point: z along its vertical, the line of sight in
@@ -512,8 +611,7 @@ def _ss_spherical(profile, sza, vza, raa, angles_at, re, ngauss, max_dtau,
     t, w, layer, tau_view = _segments(profile, a, d, t_end, re, ngauss,
                                       max_dtau)
     pts = a[None, :] + t[:, None] * d[None, :]                   # (Q, 3)
-    tsun = slant_optical_depth(pts[None, :, :], s[:, None, :], profile,
-                               re)                               # (A, Q)
+    tsun = _sun_tau(profile, pts, layer, s, re, exact)           # (A, Q)
     att = w[None, :] * np.exp(-tsun - tau_view[None, :])          # (A, Q)
     p_sca = _phase_sca(profile, mu_scat, profile.beta_sca)        # (A, N)
     return e0 / (4.0 * np.pi) * np.einsum("aq,aq->a", p_sca[:, layer], att)

@@ -41,6 +41,16 @@ depend on the normalisation or the layering of the host code:
   species (Rayleigh with depolarisation, aerosols);
 - ``Profile.refine`` splits the thick layers of the code (120 to 57 km for
   the first SOS-ABS layer) with an exponential profile in each layer;
+- the slant paths of the solar beam are tabulated once per profile and
+  Earth radius: for a ray of impact parameter :math:`b`, the optical path
+  from each level radius to the TOA, versus
+  :math:`u = \sqrt{R_j^2 - b^2}`. A point inside a homogeneous layer adds
+  its exact path to the level above, and a ray going down adds twice the
+  path from its tangent point (or is in the shadow of the ground). A lookup
+  costs the same whatever the number of layers: a 30 × 73 (VZA ×
+  azimuth) grid of factors takes about 1.3 s for a 158-layer profile,
+  instead of 57 s with ray / shell intersections (``exact=True``), with
+  differences below :math:`10^{-6}`;
 - ``geometry="pss"`` gives the single scattering of the classical
   pseudo-spherical approximation (solar beam attenuated in the spherical
   shell along the vertical of the sensor), for diagnostics.

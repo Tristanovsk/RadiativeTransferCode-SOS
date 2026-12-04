@@ -123,3 +123,36 @@ def test_ipss_factor_pss_base(homog):
                                ss.ipss_factor(p, 0.0, 30.0, raa), rtol=1e-10)
     with pytest.raises(ValueError):
         ss.ipss_factor(p, 30.0, 30.0, raa, base="spherical")
+
+
+def test_slant_table_matches_exact_paths():
+    """Tabulated slant paths (default) vs ray / shell intersections, for
+    random points and solar directions: upward, downward through a tangent
+    point, and sun hidden by the ground."""
+    rng = np.random.default_rng(1)
+    z = np.concatenate([np.linspace(300, 30, 10), np.linspace(30, 0, 150)[1:]])
+    cum = 0.1 * np.exp(-z / 8.0) + 0.1 * np.exp(-z / 2.0)
+    dtau = np.diff(cum - cum[0])
+    p = ss.Profile(z, dtau, {"rayleigh": dtau}, {"rayleigh": ss.rayleigh_p11()})
+    tab = ss._slant_table(p, ss.RE_EARTH)
+    layer = rng.integers(0, dtau.size, 20000)
+    zz = p.z[layer + 1] + rng.random(layer.size) * (p.z[layer] - p.z[layer + 1])
+    mu = rng.uniform(-1, 1, layer.size)
+    pts = np.stack([np.zeros_like(zz), np.zeros_like(zz), ss.RE_EARTH + zz], 1)
+    sun = np.stack([np.sqrt(1 - mu ** 2), np.zeros_like(mu), mu], 1)
+    exact = ss.slant_optical_depth(pts, sun, p)
+    approx = tab.tau(ss.RE_EARTH + zz, mu, layer)
+    np.testing.assert_array_equal(np.isinf(exact), np.isinf(approx))
+    fin = np.isfinite(exact)
+    assert np.isinf(exact).sum() > 1000          # shadowed points tested
+    np.testing.assert_allclose(approx[fin], exact[fin], rtol=1e-5)
+
+
+def test_ipss_factor_tabulated_vs_exact(homog):
+    p = homog[1.0]
+    raa = np.arange(0, 181, 30.0)
+    for base in ("plane", "pss"):
+        f_tab = ss.ipss_factor(p, 84.26, [0.0, 40.0, 70.0], raa, base=base)
+        f_ex = ss.ipss_factor(p, 84.26, [0.0, 40.0, 70.0], raa, base=base,
+                              exact=True)
+        np.testing.assert_allclose(f_tab, f_ex, rtol=1e-5)
