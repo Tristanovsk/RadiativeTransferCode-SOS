@@ -19,8 +19,11 @@ Scope and approximations:
   truncated ones of the plane-parallel run (the factor is a ratio of two
   single scatterings computed with the same optical properties);
 - the gaseous absorption enters through the absorption optical thickness
-  of the profile (``Habs``); with ``-SOS.AbsModeCKD 1`` the profile log
-  holds one CKD term only, use ``-SOS.AbsModeCKD 2`` or no absorption.
+  of the profile (``Habs``). With ``-SOS.AbsModeCKD 1`` the run sums the
+  radiances of the CKD terms with their weights: the profile of each term
+  and its weight are read from the profile log, and the factor is
+  ``sum_k w_k I1_ss,k / sum_k w_k I1_base,k`` (the IPSS assumption applied
+  to the weighted sum, see :func:`spherical_shell.ipss_factor`).
 """
 
 import os
@@ -36,12 +39,14 @@ from . import spherical_shell as ss
 DEPOL_SOS = 0.0279   # CTE_MDF of inc/SOS.h
 
 
-def read_profile_log(path):
+def read_profile_log(path, all_terms=False):
     """Levels of an ``-AP.Log`` file: dict of arrays ``z``, ``hmol``,
     ``haer``, ``habs``, ``h`` (cumulative optical depths from the TOA).
 
-    With gaseous absorption the file holds the profile without gas first,
-    then the profile used by the run: the last table is returned.
+    With gaseous absorption the file holds, for each CKD term of the run,
+    the profile without gas, then the profile with it. The last table is
+    returned, or with ``all_terms`` the list of the profiles used by the
+    run (one per CKD term with ``-SOS.AbsModeCKD 1``, else one).
     """
     tables, rows, inside = [], [], False
     with open(path) as f:
@@ -65,9 +70,23 @@ def read_profile_log(path):
         tables.append(rows)
     if not tables:
         raise ValueError("no profile table in %s" % path)
-    a = np.array(tables[-1])
-    return dict(z=a[:, 1], hmol=a[:, 2], haer=a[:, 3], habs=a[:, 4],
-                h=a[:, 5])
+
+    def as_dict(t):
+        a = np.array(t)
+        return dict(z=a[:, 1], hmol=a[:, 2], haer=a[:, 3], habs=a[:, 4],
+                    h=a[:, 5])
+    if not all_terms:
+        return as_dict(tables[-1])
+    used = tables[1::2] if len(tables) > 1 else tables
+    return [as_dict(t) for t in used]
+
+
+def read_ckd_weights(path):
+    """Weights of the CKD terms logged in an ``-AP.Log`` file by a run with
+    ``-SOS.AbsModeCKD 1`` (empty array otherwise)."""
+    with open(path) as f:
+        return np.array([float(line.split(":")[1]) for line in f
+                         if line.startswith(" CKD term weight AIK:")])
 
 
 def read_aerosol_file(path):
@@ -97,9 +116,32 @@ def legendre_p11(beta11):
     return p11
 
 
+def profiles_from_run(profile_log, aerosol_file=None, depol=DEPOL_SOS):
+    """Profiles of the CKD terms of a SOS-ABS run and their weights.
+
+    Returns ``(profiles, weights)``: one profile and weight 1 without
+    gaseous absorption or with ``-SOS.AbsModeCKD 2``; with
+    ``-SOS.AbsModeCKD 1``, one profile per CKD term and the weights of the
+    run.
+    """
+    levs = read_profile_log(profile_log, all_terms=True)
+    weights = read_ckd_weights(profile_log)
+    if weights.size == 0:
+        levs, weights = levs[-1:], np.ones(1)
+    elif weights.size != len(levs):
+        raise ValueError("%s: %d CKD weights for %d profiles"
+                         % (profile_log, weights.size, len(levs)))
+    return ([_profile(lev, aerosol_file, depol) for lev in levs],
+            weights / weights.sum())
+
+
 def profile_from_run(profile_log, aerosol_file=None, depol=DEPOL_SOS):
-    """:class:`spherical_shell.Profile` of a SOS-ABS run."""
-    lev = read_profile_log(profile_log)
+    """:class:`spherical_shell.Profile` of a SOS-ABS run (last CKD term
+    with ``-SOS.AbsModeCKD 1``: see :func:`profiles_from_run`)."""
+    return _profile(read_profile_log(profile_log), aerosol_file, depol)
+
+
+def _profile(lev, aerosol_file, depol):
     dmol = np.diff(lev["hmol"])
     daer = np.diff(lev["haer"])
     dabs = np.diff(lev["habs"])
@@ -114,7 +156,7 @@ def profile_from_run(profile_log, aerosol_file=None, depol=DEPOL_SOS):
     return ss.Profile(lev["z"], dmol + daer + dabs, sca, phase)
 
 
-def run_ipss(params, angles_at="toa", re=ss.RE_EARTH, dz_max=1.0,
+def run_ipss(params, angles_at="boa", re=ss.RE_EARTH, dz_max=1.0,
              base="pss", workdir=None, keep=False, pss=False, **run_kw):
     """SOS-ABS run with the IPSS spherical-shell correction at the TOA.
 
@@ -123,9 +165,13 @@ def run_ipss(params, angles_at="toa", re=ss.RE_EARTH, dz_max=1.0,
     params : dict
         SOS-ABS parameters (see :func:`sosabs.run`). ``-SOS.OutputAlt``
         must be left at its default (TOA / ground outputs).
-    angles_at : {"toa", "boa"}
+    angles_at : {"boa", "toa"}
         Whether the solar and viewing angles of the run are defined at the
-        sensor (TOA) or at the ground point.
+        ground point (default, as in satellite products and LUTs) or at the
+        TOA (as in the Korkin et al. benchmarks). At 120 km, a 70 deg view
+        at the TOA reaches the ground at 73 deg: with ``"toa"`` the factor
+        includes this change of angle, up to 10-45 % at SZA 60-85 deg
+        (365 nm), against < 1-5 % with ``"boa"``.
     re : float
         Earth radius (km).
     dz_max : float
@@ -163,18 +209,19 @@ def run_ipss(params, angles_at="toa", re=ss.RE_EARTH, dz_max=1.0,
     par["earth_radius"] = re
     try:
         ds = runner.run(par, workdir=workdir, keep=True, **run_kw)
-        prof = profile_from_run(
+        profs, weights = profiles_from_run(
             os.path.join(workdir, "LOG", par["ficprofil_log"]),
             os.path.join(workdir, "SOS", par["ficgranu"]))
     finally:
         if tmp is not None and not keep:
             shutil.rmtree(tmp, ignore_errors=True)
-    prof = prof.refine(dz_max)
+    profs = [p.refine(dz_max) for p in profs]
+    prof = profs[0]
     sza = float(par["tetas"])
     vza = ds["vza"].values
     azi = ds["azi"].values
-    fac = ss.ipss_factor(prof, sza, vza, azi, angles_at=angles_at, re=re,
-                         base=base)
+    fac = ss.ipss_factor(profs, sza, vza, azi, angles_at=angles_at, re=re,
+                         base=base, weights=weights)
     da = ds["I_up"].copy(data=fac.T if ds["I_up"].dims[0] == "azi" else fac)
     suffix = "_pss" if base == "pss" else "_pp"
     for k in ("I_up", "Q_up", "U_up"):
@@ -186,7 +233,8 @@ def run_ipss(params, angles_at="toa", re=ss.RE_EARTH, dz_max=1.0,
     ds["ipss_factor"].attrs = dict(
         long_name="IPSS factor I1_spherical / I1_%s" % (
             "pseudo_spherical" if base == "pss" else "plane_parallel"),
-        units="1", angles_at=angles_at, earth_radius_km=re, base=base)
+        units="1", angles_at=angles_at, earth_radius_km=re, base=base,
+        ckd_terms=len(profs))
     # limb views: the line of sight from the TOA misses the ground (the
     # plane-parallel radiance has no meaning there)
     if angles_at == "toa":
@@ -199,8 +247,8 @@ def run_ipss(params, angles_at="toa", re=ss.RE_EARTH, dz_max=1.0,
                   "(limb view): IPSS factor not applicable",
         units="1"))
     if pss:
-        fp = ss.ipss_factor(prof, sza, vza, azi, angles_at=angles_at, re=re,
-                            geometry="pss")
+        fp = ss.ipss_factor(profs, sza, vza, azi, angles_at=angles_at,
+                            re=re, geometry="pss", weights=weights)
         ds["pss_factor"] = ds["I_up"].copy(
             data=fp.T if ds["I_up"].dims[0] == "azi" else fp)
         ds["pss_factor"].attrs = dict(

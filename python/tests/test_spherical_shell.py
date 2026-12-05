@@ -156,3 +156,23 @@ def test_ipss_factor_tabulated_vs_exact(homog):
         f_ex = ss.ipss_factor(p, 84.26, [0.0, 40.0, 70.0], raa, base=base,
                               exact=True)
         np.testing.assert_allclose(f_tab, f_ex, rtol=1e-5)
+
+
+def test_ipss_factor_ckd_terms():
+    """Several profiles (CKD terms): sum_k w_k I1_ss,k / sum_k w_k I1_base,k;
+    one profile in a list gives the single-profile factor."""
+    terms = [ss.Profile.homogeneous(0.25, omega=om) for om in (1.0, 0.6, 0.2)]
+    w = np.array([0.5, 0.3, 0.2])
+    raa = [0.0, 90.0, 180.0]
+    f = ss.ipss_factor(terms, 80.0, [0.0, 60.0], raa, base="pss", weights=w)
+    num = sum(wk * np.array([ss.single_scattering(p, 80.0, v, raa)
+                             for v in (0.0, 60.0)]) for wk, p in zip(w, terms))
+    den = sum(wk * np.array([ss.single_scattering(p, 80.0, v, raa,
+                                                  geometry="pss")
+                             for v in (0.0, 60.0)]) for wk, p in zip(w, terms))
+    np.testing.assert_allclose(f, num / den, rtol=1e-12)
+    np.testing.assert_allclose(
+        ss.ipss_factor([terms[1]], 80.0, 60.0, raa, weights=[1.0]),
+        ss.ipss_factor(terms[1], 80.0, 60.0, raa), rtol=1e-14)
+    with pytest.raises(ValueError):
+        ss.ipss_factor(terms, 80.0, 60.0, raa, weights=[1.0, 1.0])

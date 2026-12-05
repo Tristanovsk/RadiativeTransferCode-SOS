@@ -65,8 +65,76 @@ miss the ground: above 79° for a TOA at 120 km).
 .. code-block:: python
 
    from sosabs import ipss
-   ds = ipss.run_ipss({"-SOS_Main.Wa": 0.55, "-ANG.Thetas": 80., ...},
-                      angles_at="toa")
+   ds = ipss.run_ipss({"-SOS_Main.Wa": 0.55, "-ANG.Thetas": 80., ...})
+
+The angles of the run are taken at the ground point by default
+(``angles_at="boa"``), as in satellite products and LUTs. With
+``angles_at="toa"`` they are taken at the TOA (120 km), as in the Korkin et
+al. benchmarks: a 70° view at the TOA then reaches the ground at 73°, and the
+factor includes this change of angle. Size of the correction on the PSS run
+(Rayleigh with gases, black surface, VZA up to 70°):
+
+.. list-table::
+   :header-rows: 1
+
+   * - Case
+     - ``angles_at="boa"`` (default)
+     - ``angles_at="toa"``
+   * - 365 nm, SZA 60°
+     - −0.9 to 0 %
+     - −0.3 to +10 %
+   * - 365 nm, SZA 80°
+     - −2.5 to +0.3 %
+     - −10 to +25 %
+   * - 365 nm, SZA 85°
+     - −5.4 to +1.8 %
+     - −29 to +46 %
+   * - 600 nm (ozone), SZA 85°
+     - −2.3 to +0.7 %
+     - −23 to +36 %
+
+Gaseous absorption with ``-SOS.AbsModeCKD 1``: the run sums the radiances
+of the CKD terms with their weights :math:`w_k`. The profile log holds the
+profile of each term and, since this version, its weight (line
+``CKD term weight AIK``); ``run_ipss`` applies the IPSS assumption to the
+weighted sum:
+
+.. math::
+
+   I_{ipss} = I_{run}\,
+   \frac{\sum_k w_k I_{1,ss,k}}{\sum_k w_k I_{1,base,k}} .
+
+Check against the exact per-term correction
+:math:`\sum_k w_k I_k\, I_{1,ss,k}/I_{1,base,k}` (each term run alone with a
+scratch build), PSS base, SZA 80°, aerosols 0.1, black surface, largest
+difference for VZA up to 70°:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Band
+     - CKD terms
+     - Correction
+     - Last term only (before)
+     - Weighted factor
+   * - H\ :sub:`2`\ O 940 nm (2 g cm\ :sup:`-2`)
+     - 5
+     - 20.3 %
+     - 5.3 %
+     - 0.07 %
+   * - O\ :sub:`2`-A 762 nm
+     - 5
+     - 20.8 %
+     - 6.9 %
+     - 0.06 %
+   * - H\ :sub:`2`\ O 1380 nm (2 g cm\ :sup:`-2`)
+     - 3
+     - 18.4 %
+     - 3.5 %
+     - 0.12 %
+
+With ``-SOS.AbsModeCKD 2`` or no absorption the run has one profile and
+the factor is unchanged.
 
 Scope: upward radiance at the TOA; the downward field stays
 plane-parallel (with ``base="pss"``, pseudo-spherical). The factor is computed for the atmosphere above a black

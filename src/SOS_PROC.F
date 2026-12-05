@@ -3571,6 +3571,10 @@ C ---       Renormalisation (management of the cases where the sum differs sligh
 	     AIK=AIK/sumAIK
 
             !write(6,*) 'AIK ',AIK
+            ! Weight of the CKD term in the profile log (read by the IPSS
+            ! correction, sosabs.ipss, to weight the single scatterings)
+            IF (TRACEPROF) WRITE(IDLOGPROF,'(A,ES24.16)')
+     &         ' CKD term weight AIK: ', AIK
 
 	   
 C ---       Computation of the profile of absorption optical thicknesses versus altitude

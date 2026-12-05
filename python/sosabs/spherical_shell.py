@@ -623,12 +623,17 @@ def _ss_spherical(profile, sza, vza, raa, angles_at, re, ngauss, max_dtau,
 
 
 def ipss_factor(profile, sza, vza, raa, angles_at="toa", re=RE_EARTH,
-                geometry="spherical", base="plane", **kw):
+                geometry="spherical", base="plane", weights=None, **kw):
     """Correction factor ``I1_ss / I1_base`` of Eq. 7a (Zhai and Hu 2022).
 
     Parameters
     ----------
-    profile : Profile
+    profile : Profile or sequence of Profile
+        A sequence gives the terms of a k-distribution (CKD) whose
+        radiances the host code sums with ``weights``: the factor is then
+        ``sum_k w_k I1_ss,k / sum_k w_k I1_base,k``, i.e. the IPSS
+        assumption (same ratio of total to single scattering in both
+        geometries) applied to the weighted sum.
     sza : float
         Solar zenith angle (degrees).
     vza, raa : float or 1-D array
@@ -644,6 +649,8 @@ def ipss_factor(profile, sza, vza, raa, angles_at="toa", re=RE_EARTH,
         direct solar beam (SOS-ABS ``-SOS.Spherical 1``, OSOAA
         ``-ATM.Spherical 1``). The denominator is the single scattering of
         that geometry, computed with the same integrator.
+    weights : sequence of float, optional
+        Weights of the profiles (default: equal weights).
 
     Returns
     -------
@@ -653,16 +660,24 @@ def ipss_factor(profile, sza, vza, raa, angles_at="toa", re=RE_EARTH,
     """
     if base not in ("plane", "pss"):
         raise ValueError("base: plane or pss")
+    profiles = [profile] if isinstance(profile, Profile) else list(profile)
+    if weights is None:
+        weights = np.ones(len(profiles))
+    weights = np.asarray(weights, dtype=float)
+    if weights.shape != (len(profiles),):
+        raise ValueError("one weight per profile")
     vza = np.atleast_1d(np.asarray(vza, dtype=float))
     raa = np.atleast_1d(np.asarray(raa, dtype=float))
     out = np.empty((vza.size, raa.size))
     for i, v in enumerate(vza):
         phi = raa + 180.0 if v < 0 else raa
-        i_pp = single_scattering(profile, sza, abs(v), phi,
-                                 geometry=base, re=re, **kw)
-        i_ss = single_scattering(profile, sza, abs(v), phi,
-                                 geometry=geometry, angles_at=angles_at,
-                                 re=re, **kw)
+        i_pp = i_ss = 0.0
+        for w, p in zip(weights, profiles):
+            i_pp = i_pp + w * single_scattering(p, sza, abs(v), phi,
+                                                geometry=base, re=re, **kw)
+            i_ss = i_ss + w * single_scattering(
+                p, sza, abs(v), phi, geometry=geometry,
+                angles_at=angles_at, re=re, **kw)
         with np.errstate(invalid="ignore", divide="ignore"):
             out[i] = np.where(i_pp > 0, i_ss / i_pp, np.nan)
     return out
