@@ -690,7 +690,8 @@ if __name__ == '__main__':
                           ficsos_res_bin=FICSOS_RES_BIN, fictrans=FICTRANS,
                           ficflux=FICFLUX,
                           zout=ZOUT, igmax=IGMAX,
-                          ipolar=IPOLAR, idirsurf=1, itrphi=ITRPHI, phios=PHIOS,
+                          ipolar=IPOLAR, idirsurf=1, ispher=0, earth_radius=-999.0,
+                          itrphi=ITRPHI, phios=PHIOS,
                           pas_phi=PAS_PHI, imode_ckd_calcul=IMODE_CKD_CALCUL,
                           ier=IER, trace=TRACE)
 #    set_trace()

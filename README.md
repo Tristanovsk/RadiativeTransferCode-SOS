@@ -40,6 +40,7 @@ By default, SOS-ABS provides the upward radiance field at TOA and the downward r
 This fork carries the development work on `develop`, on top of the CNES `master`:
 - the `sosabs` Python package and a fixed f2py binding build;
 - option `-SOS.DirectSurf` (`0`: upward field without the direct reflection of the solar beam by the surface, comparable with the diffuse field of OSOAA);
+- option `-SOS.Spherical` (pseudo-spherical shell attenuation of the direct solar beam, `-SOS.EarthRadius`) and the IPSS spherical-shell correction of Zhai and Hu (2022), `sosabs.ipss.run_ipss` ([documentation](docs/source/spherical_shell.rst));
 - external phase matrices with up to 3600 angles (`CTE_MAXNB_ANG_EXT`);
 - fix of `SOS_AGGREGATE` (empty scattering orders appended at each aggregation, `ERROR_4900` with many CKD terms);
 - comments of the Fortran sources in English, Sphinx documentation and tutorials.

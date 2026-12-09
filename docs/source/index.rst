@@ -48,6 +48,7 @@ show complete studies.
    python_binding
    lut
    algorithm
+   spherical_shell
    parameters
    input_files
    ckd

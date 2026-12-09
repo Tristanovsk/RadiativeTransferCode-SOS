@@ -427,6 +427,12 @@ C*-----------------------------------------------------------------
 			
 
       INTEGER*4 IGMAX	! Maximum order of scattering.
+
+C* Pseudo-spherical shell: solar air mass of the main computation, kept
+C* across the computations of the diffuse transmissions
+#include "SOS_SPHER.h"
+      DOUBLE PRECISION SPH_M0_SAVE
+      INTEGER*4 SPH_ISPHER_SAVE
       
       INTEGER*4 IPOLAR	! Option for simulation without polarisation.
       			       ! 0 : computations without polarisation.
@@ -558,6 +564,8 @@ C------------------
      &            ALPHA,BETA,GAMMA,ZETA,
      &            ZOUT,IGMAX,IBORM,IPOLAR,TRACE,IDLOG,
      &            EMOINS,EPLUS,IER)
+      SPH_M0_SAVE = SPH_M0
+      SPH_ISPHER_SAVE = SPH_ISPHER
       IF (IER.NE.0) GOTO 995   ! error case
 
 
@@ -619,6 +627,8 @@ C     --> Diffuse transmission TOA --> Ground for the solar incidence direction
 	  
 C     --> Diffuse transmission Ground --> TOA:
 C         Loop on the values IMUS: N0 = J	for computation TOA --> Ground (reciprocity)
+C         (viewing directions: plane-parallel, also in PSS mode)
+	  SPH_ISPHER = 0
 	  DO J=1,LUM_NBMU
 	  
 	  
@@ -633,6 +643,8 @@ C         Loop on the values IMUS: N0 = J	for computation TOA --> Ground (recipr
 	     TDIFMUG(J)= TDIFMUS_TMP
 	     
           ENDDO	    
+	  SPH_ISPHER = SPH_ISPHER_SAVE
+	  SPH_M0 = SPH_M0_SAVE
 	  
       ENDIF !End of test whether the transmission file is to be created
       

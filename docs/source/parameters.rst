@@ -707,3 +707,15 @@ Expert parameters
        direct surface terms being added separately (as in the OSOAA LUTs,
        switch ``CTE_LUT_DIRECT_SURF``). Upward field only; the downward
        field and the fluxes are not changed.
+   * - ``-SOS.Spherical``
+     - ``ispher``
+     - D
+     - Attenuation of the direct solar beam. 0 (default): plane-parallel,
+       :math:`\exp(-\tau/\mu_s)`. 1: pseudo-spherical shell (PSS): slant
+       path of the solar beam in the spherical shell to each level of the
+       vertical of the observed point; multiple scattering and viewing
+       paths stay plane-parallel (see :doc:`spherical_shell`).
+   * - ``-SOS.EarthRadius``
+     - ``earth_radius``
+     - D
+     - Earth radius (km) for ``-SOS.Spherical 1``. Default 6371.
