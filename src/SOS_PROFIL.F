@@ -865,6 +865,13 @@ C  -----------------------------------------
 
       IF((TA/NBSC_C2).LT.0.00001) GOTO 1020
 
+C* Top of the profile, start of the cumulative sums of layer 1
+C* (before, Hmol(0) and Haer(0) were set only after the loops below,
+C*  which read them uninitialized: NaN or garbage depending on memory)
+C  -----------------------------
+      Hmol(0)=TR*DEXP(-CTE_TOA_ALT/HR)
+      Haer(0)=0.D+00
+
 C* Molecular profile: layer 1
 C  -----------------------------
       VR_SC=VR_C1/NBSC_C1
