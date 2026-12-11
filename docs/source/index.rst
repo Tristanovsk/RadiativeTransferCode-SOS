@@ -62,6 +62,7 @@ show complete studies.
    tutorials/gaseous_coupling
    tutorials/gaseous_coupling_full_range
    tutorials/opac_aerosol_luts
+   tutorials/aerosol_height
 
 .. toctree::
    :maxdepth: 2
