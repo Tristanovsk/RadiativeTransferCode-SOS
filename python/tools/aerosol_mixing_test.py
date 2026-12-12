@@ -241,6 +241,9 @@ def run(nproc):
 
 def assemble():
     ds = xr.combine_by_coords([xr.open_dataset(part_file(*t)) for t in tasks()], combine_attrs="drop")
+    # the string dtype of the first part (e.g. <U4 for WASO) would truncate the longer names on writing
+    ds["aerosol"] = ds.aerosol.values.astype(str)
+    ds.aerosol.encoding = {}
     names = list(ds.aerosol.values)
     ds["ssa"] = (("aerosol", "wl"), np.array([[ssa(n, w) for w in WLS] for n in names]),
                  {"long_name": "aerosol single scattering albedo"})
