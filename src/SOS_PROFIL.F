@@ -325,13 +325,28 @@ C*   Other variables
       CHARACTER*100 CAS_TXT 		!Text specifying the case kept with gas
       INTEGER*2 LTXT				!Length of the character string
 
+      DOUBLE PRECISION SOS_TAER_ABOVE ! Aerosol opt. thick. above an altitude
+      DOUBLE PRECISION TAERZ, ZARG    ! Statement function (SOS_TAER_ABOVE)
+
+C* Aerosol optical thickness above the altitude ZARG (km), profile IPROFIL
+      TAERZ(ZARG) = SOS_TAER_ABOVE(ZARG,IPROFIL,TA,HA,HR,ZMIN,ZMAX)
+
 C* Initialisation of the error code
 C------------------------------------------------------
       IER=0
   
       IF((IPROFIL.NE.1).AND.(IPROFIL.NE.2)) GOTO 940
                
-      IF(IPROFIL.EQ.2) GOTO 1000	!The processing below of CASE IPROFIL=1 is skipped
+      !Aerosol layer (IPROFIL=2) without gaseous absorption: dedicated
+      !profile (label 1000). With gaseous absorption, IPROFIL=2 uses the
+      !general processing below, as IPROFIL=1, with the aerosol optical
+      !thickness above an altitude given by SOS_TAER_ABOVE and levels
+      !forced at ZMIN and ZMAX.
+      IF(IPROFIL.EQ.2) THEN
+         IF ((ZMIN.LT.0.D-00).OR.(ZMAX.LE.ZMIN)) GOTO 1010
+         IF ((ABSPROFIL.EQ.7).OR.(TABS(CTE_ABS_NBLEV).EQ.0.D+00))
+     &      GOTO 1000
+      ENDIF
 
 
 C===============================================================================
@@ -444,11 +459,11 @@ C===============================================================================
           Z = CTE_TOA_ALT 
           DO WHILE(DTAU.LT.T_FIRST_LAYER_NG)
                Z = Z - CTE_DELTA_Z !km
-               DTAU = TR*DEXP(-Z/HR) + TA*DEXP(-Z/HA) 
+               DTAU = TR*DEXP(-Z/HR) + TAERZ(Z) 
 	   ENDDO
           ZPROF_NG(1) = Z 
           VR = TR*DEXP(-Z/HR) 
-          VA = TA*DEXP(-Z/HA)
+          VA = TAERZ(Z)
           Hmol_NG(1) = VR
           Haer_NG(1) = VA
           H_NG(1) = DTAU
@@ -463,10 +478,11 @@ C===============================================================================
           !and computation of the profile parameters for each level
           DO I=2,NT_NG-1
                CALL SOS_DISC(T_LAYER_NG,TA,HA,TR,HR,TABS,ALTABS,
-     &                       H_NG(I-1),ZPROF_NG(1),0.D+00,0.D+00,Z)	
+     &                       H_NG(I-1),ZPROF_NG(1),0.D+00,0.D+00,Z,
+     &                       IPROFIL,ZMIN,ZMAX)	
                ZPROF_NG(I) = Z  
                VR = TR*DEXP(-Z/HR) 
-               VA = TA*DEXP(-Z/HA)
+               VA = TAERZ(Z)
                Hmol_NG(I) = VR
                Haer_NG(I) = VA
                H_NG(I) =  VR + VA
@@ -490,6 +506,16 @@ C===============================================================================
 
       ENDIF !End of test TA = 0.
 
+
+      !Aerosol layer (IPROFIL=2): levels at ZMAX and ZMIN, so that no
+      !layer straddles a boundary of the aerosol layer (the levels of
+      !ZPROF_NG are forced in the profile with gas)
+      IF (IPROFIL.EQ.2) THEN
+         CALL SOS_ADD_LEVEL(ZPROF_NG, NT_NG, ZMAX, IER)
+         IF (IER.NE.0) GOTO 1030
+         IF (ZMIN.GT.0.D+00) CALL SOS_ADD_LEVEL(ZPROF_NG,NT_NG,ZMIN,IER)
+         IF (IER.NE.0) GOTO 1030
+      ENDIF
 
       IF ((ABSPROFIL.EQ.7).OR.(TABS(CTE_ABS_NBLEV).EQ.0.D+00)) THEN
 	  !Without absorption, the results of the profile without gas are stored
@@ -549,7 +575,7 @@ C===============================================================================
 
             T_FIRST_LAYER = CTE_TOA_FIRST_LAYER_OPT_THICKNESS
 
-            TTOT_ZLIM = TA*DEXP(-ZLIM/HA)+TR*DEXP(-ZLIM/HR)+TG_ZLIM 
+            TTOT_ZLIM = TAERZ(ZLIM)+TR*DEXP(-ZLIM/HR)+TG_ZLIM 
             T_LAYER  = (TTOT_ZLIM-T_FIRST_LAYER) / (CTE_OS_NT-NT_NG-2) !Max nb of layers - those of the profile without gas - the TOA one - the one below the opt. thick. limit
             T_LAYER  = MAX(T_LAYER, CTE_TCOUCHE)
  
@@ -638,7 +664,7 @@ C===============================================================================
          H(0) = 0.D+00
 	  I = 0
 
-         TTOT_ZLIM = TA*DEXP(-ZLIM/HA)+TR*DEXP(-ZLIM/HR)+TG_ZLIM  
+         TTOT_ZLIM = TAERZ(ZLIM)+TR*DEXP(-ZLIM/HR)+TG_ZLIM  
 		
          DO WHILE ((TTOT_ZLIM-H(NT-1)).GT.T_LAYER)
  		
@@ -668,7 +694,7 @@ C===============================================================================
 
                   ! Molecular and aerosol optical thickness
                   VR=TR*DEXP(-Z/HR)
-                  VA=TA*DEXP(-Z/HA)       
+                  VA=TAERZ(Z)       
 
                   ! Total optical thickness
 	           DTAU = VR + VA + VG
@@ -681,7 +707,8 @@ C===============================================================================
             ELSE ! Determination of the altitude for the optical thickness at level I (for I > 2)
 
                CALL SOS_DISC(T_LAYER,TA,HA,TR,HR,TABS,ALTABS,H(I-1),
-     &                       ZPROF(1),TG_ZLIM,ZLIM,Z)	      
+     &                       ZPROF(1),TG_ZLIM,ZLIM,Z,
+     &                       IPROFIL,ZMIN,ZMAX)	      
 
 
             ENDIF !End of distinction between cases I=1 and I>1
@@ -722,7 +749,7 @@ C===============================================================================
 	    
             ! Computation of the molecular and aerosol proportions.
             VR=TR*DEXP(-Z/HR)
-            VA=TA*DEXP(-Z/HA)
+            VA=TAERZ(Z)
 	     Hmol(I)=VR
 	     Haer(I)=VA
 	     Habs(I)=VG
@@ -744,7 +771,7 @@ C===============================================================================
          ENDIF
          ZPROF(NT) = ZLIM  
          VR = TR*DEXP(-ZLIM /HR)
-         VA = TA*DEXP(-ZLIM /HA)
+         VA = TAERZ(ZLIM)
          VG = TG_ZLIM
          Hmol(NT) = VR
          Haer(NT) = VA
@@ -1140,6 +1167,9 @@ C----------------------------------------------
       WRITE(6,*) '  --> check -AP.AerLayer.Zmin and AP.AerLayer.Zmax'
       GOTO 9998
 
+ 1030 WRITE(6,*) '  ERROR: too many levels in the profile (CTE_OS_NT)'
+      GOTO 9998
+
  1020 WRITE(6,*) '  AOT = ',TA, ' is lower than the minimal value',
      &           ' for the profile definition (0.00001)'
       WRITE(6,*) '  ==> Use AER.AOTref=0 if a very low value is wanted'
@@ -1215,7 +1245,8 @@ C     None
 C
 C==============================================================================
       SUBROUTINE SOS_DISC(DT,TA,HA,TR,HR,TABS,ALTABS,TIM1,
-     &                    ZMAX_INIT, TG_ZLIM, ZLIM, ZX)
+     &                    ZMAX_INIT, TG_ZLIM, ZLIM, ZX,
+     &                    IPROFIL, ZBOT, ZTOP)
 
       IMPLICIT NONE
 
@@ -1258,6 +1289,11 @@ C*   Information on level I-1:
       DOUBLE PRECISION XD	! Absolute difference.
       
       INTEGER*4 J		 ! Number of the processed level.
+
+      INTEGER*2 IPROFIL      ! Type of the aerosol profile
+      DOUBLE PRECISION ZBOT  ! Bottom of the aerosol layer (km), IPROFIL=2
+      DOUBLE PRECISION ZTOP  ! Top of the aerosol layer (km), IPROFIL=2
+      DOUBLE PRECISION SOS_TAER_ABOVE ! Aerosol opt. thick. above Z
 
 
 C------------------------------------------------------
@@ -1305,7 +1341,8 @@ C-----------------------------------------------------------------
   
 C*   Total optical thickness for the altitude Zmoy.
 C----------------------------------------------------
-      TZMOY=TA*DEXP(-ZMOY/HA)+TR*DEXP(-ZMOY/HR)+TG
+      TZMOY=SOS_TAER_ABOVE(ZMOY,IPROFIL,TA,HA,HR,ZBOT,ZTOP)
+     &     +TR*DEXP(-ZMOY/HR)+TG
  
 	        
 C*   Absolute difference with the estimated optical thickness of level I.
@@ -1336,4 +1373,66 @@ C------------------------------------------------------
       END	!END OF PROCEDURE SOS_DISC
 
 
+C==============================================================================
+C FUNCTION: SOS_TAER_ABOVE
+C ==========
+C      Aerosol optical thickness above the altitude Z (km):
+C       - IPROFIL=1 (exponential profile): TA*exp(-Z/HA)
+C       - IPROFIL=2 (aerosol layer between ZBOT and ZTOP, homogeneously
+C         mixed with the molecules, as in the profile without gas):
+C         TA*(exp(-Zc/HR)-exp(-ZTOP/HR))/(exp(-ZBOT/HR)-exp(-ZTOP/HR)),
+C         Zc = Z bounded by ZBOT and ZTOP
+C==============================================================================
+      DOUBLE PRECISION FUNCTION SOS_TAER_ABOVE(Z,IPROFIL,TA,HA,HR,
+     &                                         ZBOT,ZTOP)
+      IMPLICIT NONE
+      DOUBLE PRECISION Z, TA, HA, HR, ZBOT, ZTOP, ZC
+      INTEGER*2 IPROFIL
+      IF (IPROFIL.EQ.1) THEN
+         SOS_TAER_ABOVE = TA*DEXP(-Z/HA)
+      ELSE
+         ZC = MIN(MAX(Z,ZBOT),ZTOP)
+         SOS_TAER_ABOVE = TA*(DEXP(-ZC/HR)-DEXP(-ZTOP/HR))
+     &                   /(DEXP(-ZBOT/HR)-DEXP(-ZTOP/HR))
+      ENDIF
+      RETURN
+      END	!END OF FUNCTION SOS_TAER_ABOVE
 
+
+C==============================================================================
+C PROCEDURE: SOS_ADD_LEVEL
+C ==========
+C      Adds the altitude ZNEW (km) to the levels ZP(0:N) (decreasing
+C      altitudes, ZP(0) at the TOA, ZP(N) at the ground). An inner level
+C      closer than CTE_THRESHOLD_DZ is moved to ZNEW instead.
+C      IER=-1 if the profile would exceed CTE_OS_NT levels.
+C==============================================================================
+      SUBROUTINE SOS_ADD_LEVEL(ZP, N, ZNEW, IER)
+      IMPLICIT NONE
+      DOUBLE PRECISION ZP(0:CTE_OS_NT), ZNEW
+      INTEGER*4 N, I, K, IER
+      IER=0
+      I=1
+      DO WHILE ((I.LT.N).AND.(ZP(I).GT.ZNEW))
+         I=I+1
+      ENDDO
+      !Here ZP(I-1) > ZNEW >= ZP(I) (or I=N)
+      IF (DABS(ZP(I)-ZNEW).LE.CTE_THRESHOLD_DZ) THEN
+         IF (I.LT.N) ZP(I)=ZNEW
+         RETURN
+      ENDIF
+      IF (DABS(ZP(I-1)-ZNEW).LE.CTE_THRESHOLD_DZ) THEN
+         IF (I.GT.1) ZP(I-1)=ZNEW
+         RETURN
+      ENDIF
+      IF (N+1.GT.CTE_OS_NT) THEN
+         IER=-1
+         RETURN
+      ENDIF
+      DO K=N,I,-1
+         ZP(K+1)=ZP(K)
+      ENDDO
+      ZP(I)=ZNEW
+      N=N+1
+      RETURN
+      END	!END OF PROCEDURE SOS_ADD_LEVEL
