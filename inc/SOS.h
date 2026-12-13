@@ -67,7 +67,7 @@ C Length of command system chains
 
 C Validity domain (in microns)
 C---------------------------------
-#define CTE_WAMIN 0.364
+#define CTE_WAMIN 0.30
 #define CTE_WAMAX 4.0
 
 C ID for values not defined by the user
