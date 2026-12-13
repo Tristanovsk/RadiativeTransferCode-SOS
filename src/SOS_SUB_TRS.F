@@ -969,8 +969,11 @@ C----------------------------------------------------------------------
         IF(PSURF.GT.0.) COEF = PSURF / P(1)
 
         DO J=1,NLEVEL
+C          The pressures of the profile are scaled too: they give the
+C          gas columns (DP in SOS_PREPA_ABSPROFILE), as for a user profile
+           P(J)=P(J)*COEF
            DONUSER(J,1)=ALT(J)
-           DONUSER(J,2)=P(J)*COEF
+           DONUSER(J,2)=P(J)
            DONUSER(J,3)=T(J)
            DONUSER(J,4)=ROH2O(J)
            DONUSER(J,5)=ROCO2(J)
