@@ -36,12 +36,22 @@ def _fortran_data(subroutine="USTAD62", src=os.path.join(ROOT, "src", "SOS_SUB_T
     return out
 
 
-def us62():
-    """US62 profile as a dict of arrays (50 levels, bottom to top); NO2 and SO2 of fic/SO2-NO2."""
-    prof = _fortran_data()
+#: built-in profiles of DATATM (-AP.AbsProfile.Type 1-6) and their subroutines
+STANDARD = {1: "TROPICA", 2: "MIDLASU", 3: "MIDLAWI", 4: "SUBSUMM", 5: "SUBWINT", 6: "USTAD62"}
+
+
+def standard(atm_type=6):
+    """Built-in profile -AP.AbsProfile.Type `atm_type` (1-6) as a dict of arrays (50 levels, bottom to top);
+    NO2 and SO2 of fic/SO2-NO2, as SOS-ABS uses them with every type."""
+    prof = _fortran_data(STANDARD[atm_type])
     so2_no2 = np.loadtxt(os.path.join(ROOT, "fic", "SO2-NO2"))[:NLEV]
     prof["SO2"], prof["NO2"] = so2_no2[:, 0], so2_no2[:, 1]
     return prof
+
+
+def us62():
+    """US62 profile (-AP.AbsProfile.Type 6)."""
+    return standard(6)
 
 
 def regrid(prof, alt):
