@@ -142,18 +142,18 @@ def analyze(vza=30.0, azi=90.0):
     alb = next(d for d in ds.dims if "alb" in d)
     r = ds.rho_toa.sel(vza=vza, method="nearest").sel(azi=azi, method="nearest").sel(aot550=0.1)
     sig = (r.sel({alb: 0.03}) - r.sel({alb: 0.0}))
-    t_sig = sig / sig.sel(method="nogas")
-    t_path = r.sel({alb: 0.0}) / r.sel({alb: 0.0}).sel(method="nogas")
+    t_sig = sig / sig.sel({"method": "nogas"})
+    t_path = r.sel({alb: 0.0}) / r.sel({alb: 0.0}).sel({"method": "nogas"})
     import pandas as pd
     pd.set_option("display.width", 220)
     for name, t in (("water-signal", t_sig), ("path", t_path)):
         for s in (30.0, 60.0):
-            d = (t.sel(method="cut") - t.sel(method="psurf")).sel({sza: s})
+            d = (t.sel({"method": "cut"}) - t.sel({"method": "psurf"})).sel({sza: s})
             tab = (1e3 * d).to_pandas()
             tab.columns = [f"{w * 1e3:.0f}" for w in tab.columns]
             print(f"\n{name} gas transmittance, cut - psurf (x1e-3), SZA {s:.0f}, AOT550 0.1:")
             print(tab.round(1).to_string())
-    tab = t_sig.sel(method="psurf", **{sza: 30.0}).to_pandas()
+    tab = t_sig.sel({"method": "psurf", sza: 30.0}).to_pandas()
     tab.columns = [f"{w * 1e3:.0f}" for w in tab.columns]
     print("\nwater-signal gas transmittance, psurf, SZA 30:")
     print(tab.round(3).to_string())
