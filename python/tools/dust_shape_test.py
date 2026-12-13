@@ -9,7 +9,9 @@ spherical. Here DESE (RH 70) is recomputed with MOPSMAP for three shapes of the 
     sphere    spheres (Mie)
 
 then run in SOS-ABS with the set-up of dust_height_test.py (exp(-z/2), black rough sea, no gas, 60 Gauss
-angles, polarisation): 8 wavelengths 400-2200 nm, AOT550 0.1/0.3/0.6, SZA 20/40/60.
+angles, polarisation): 8 wavelengths 400-2200 nm, AOT550 0.02/0.05/0.1/0.3/0.6, SZA 20/40/60. The AOT550
+0.02 and 0.05 nodes (parts *_low.nc) were added so that the AOT fitted on the kandler table is not clamped at
+the lowest node for the AOT550 0.1 cases.
 
     python dust_shape_test.py mie       # MOPSMAP scattering matrices -> SCATMAT/ascii (SOS-ABS format)
     python dust_shape_test.py check     # file check against the table files, one run per shape
@@ -36,7 +38,9 @@ OUT = os.path.join(BASE, "dust_shape_test.nc")
 TYPE, RH = "DESE", 70
 SHAPES = ["kandler", "dubovik", "sphere"]
 WLS = [0.40, 0.45, 0.50, 0.55, 0.65, 0.85, 1.60, 2.20]
-AOT550 = [0.1, 0.3, 0.6]
+# AOT550 nodes, one group of parts per set (the first set was run first; the low nodes were added after)
+AOT_GROUPS = {"": [0.1, 0.3, 0.6], "_low": [0.02, 0.05]}
+AOT550 = sorted(a for g in AOT_GROUPS.values() for a in g)
 SZA = [20.0, 40.0, 60.0]
 FIXED = {**sp.dh.FIXED, **sp.dh.PROFILES["exp2"]}
 
@@ -134,18 +138,19 @@ def aot_ratio(shape, wl):
     return c(wl) / c(0.55)
 
 
-def part_file(shape, wl):
-    return os.path.join(WORK, f"{shape}_wl{wl:.2f}.nc")
+def part_file(shape, wl, group=""):
+    return os.path.join(WORK, f"{shape}_wl{wl:.2f}{group}.nc")
 
 
 def tasks():
-    return [(s, w) for s in SHAPES for w in WLS]
+    return [(s, w, g) for g in AOT_GROUPS for s in SHAPES for w in WLS]
 
 
-def make_part(shape, wl):
-    grid = {"-AER.AOTref": np.array(AOT550) * aot_ratio(shape, wl), "-ANG.Thetas": SZA}
-    return lambda n: sp.lut(grid, params(shape, wl), part_file(shape, wl), {"shape": shape, "wl": wl},
-                            rename={"aot_ref": "aot550"}, coords={"aot550": AOT550}, nproc=n, cache=CACHE)
+def make_part(shape, wl, group):
+    aots = AOT_GROUPS[group]
+    grid = {"-AER.AOTref": np.array(aots) * aot_ratio(shape, wl), "-ANG.Thetas": SZA}
+    return lambda n: sp.lut(grid, params(shape, wl), part_file(shape, wl, group), {"shape": shape, "wl": wl},
+                            rename={"aot_ref": "aot550"}, coords={"aot550": aots}, nproc=n, cache=CACHE)
 
 
 def check():
@@ -169,7 +174,8 @@ def run(nproc):
     for d in (WORK, CACHE):
         os.makedirs(d, exist_ok=True)
     todo = [t for t in tasks() if not os.path.exists(part_file(*t))]
-    sp.run([(t, make_part(*t)) for t in todo], nproc, len(AOT550) * len(SZA), "dust_shape_test")
+    sp.run([(t, make_part(*t)) for t in todo], nproc, len(AOT_GROUPS[todo[0][2]]) * len(SZA) if todo else 0,
+           "dust_shape_test")
 
 
 def assemble():
@@ -203,7 +209,7 @@ def analyze(vza=30.0, azi=90.0):
                 ref = r.sel(shape="kandler", **{sza: 40.0})
                 a_fit = np.interp(float(x.sel(wl=wl_fit)), ref.sel(wl=wl_fit).values, aots)
                 e = [1e3 * (float(x.sel(wl=w)) - np.interp(a_fit, aots, ref.sel(wl=w).values)) for w in WLS[:5]]
-                print(f"  {s:8s} AOT550 {a:.1f}: fitted {a_fit:.3f}; " +
+                print(f"  {s:8s} AOT550 {a:.2f}: fitted {a_fit:.3f}; " +
                       " ".join(f"{w * 1e3:.0f}: {v:+.2f}" for w, v in zip(WLS[:5], e)))
 
 
