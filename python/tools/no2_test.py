@@ -124,7 +124,7 @@ def assemble():
         "title": "SOS-ABS: effect of tropospheric NO2 on the TOA reflectance",
         "no2_variants": "; ".join(f"{k}: {v}" for k, v in TROP.items()),
         "settings": str(FIXED)}, str_coords=("model", "no2"))
-    ds = xr.open_dataset(OUT).load()
+    ds = sp.reload(OUT)
     ds["no2_column"] = ("no2", [cols[v][1] for v in ds.no2.values], {"units": "molec cm-2"})
     sza = ds.sza if "sza" in ds else ds.thetas
     ds["rho_toa"] = ds.I_up / np.cos(np.radians(sza))

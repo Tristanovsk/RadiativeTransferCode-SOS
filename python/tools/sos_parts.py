@@ -110,3 +110,9 @@ def timed_run(par, label):
     rho = float(ds.I_up.sel(vza=0, method="nearest").isel(azi=0)) / np.cos(np.radians(sza))
     print(f"{label}: rho_toa(nadir) {rho:.6f} ({time.time() - t:.1f} s)", flush=True)
     return rho
+
+
+def reload(path):
+    """The file loaded in memory and closed, so that it can be written again."""
+    with xr.open_dataset(path) as ds:
+        return ds.load()

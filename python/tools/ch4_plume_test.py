@@ -109,7 +109,7 @@ def assemble():
     sp.assemble([part_file(*t) for t in tasks()], OUT, {
         "title": "SOS-ABS: CH4 plume (0-0.5 km) over water in the SWIR", "settings": str(FIXED),
         "aerosol": MODEL})
-    ds = xr.open_dataset(OUT).load()
+    ds = sp.reload(OUT)
     ds["dch4_column"] = ("ppmm", [prof[e][2] for e in ds.ppmm.values], {"units": "molec cm-2"})
     sza = ds.sza if "sza" in ds else ds.thetas
     ds["rho_toa"] = ds.I_up / np.cos(np.radians(sza))

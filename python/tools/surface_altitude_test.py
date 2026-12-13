@@ -128,7 +128,7 @@ def assemble():
     sp.assemble([part_file(*t) for t in tasks()], OUT, {
         "title": "SOS-ABS: gas absorption over an elevated surface, Psurf scaling versus cut profile",
         "settings": str(FIXED), "h2o_column": f"{H2O} g cm-2", "aerosol": MODEL}, str_coords=("method",))
-    ds = xr.open_dataset(OUT).load()
+    ds = sp.reload(OUT)
     sza = ds.sza if "sza" in ds else ds.thetas
     ds["rho_toa"] = ds.I_up / np.cos(np.radians(sza))
     ds = ds.assign_coords(psurf=("z0", [psurf(z) for z in ds.z0.values]))

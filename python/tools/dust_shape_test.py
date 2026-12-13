@@ -176,7 +176,7 @@ def assemble():
     sp.assemble([part_file(*t) for t in tasks()], OUT, {
         "title": "SOS-ABS: sensitivity to the shape of desert dust (OPAC DESE, MOPSMAP)",
         "settings": str(FIXED), "shapes": "; ".join(SHAPES)}, str_coords=("shape",))
-    ds = xr.open_dataset(OUT).load()
+    ds = sp.reload(OUT)
     sza = ds.sza if "sza" in ds else ds.thetas
     ds["rho_toa"] = ds.I_up / np.cos(np.radians(sza))
     sp.sosabs.write_netcdf(ds, OUT)
