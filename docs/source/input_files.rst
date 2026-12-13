@@ -38,8 +38,9 @@ User gas profile
 ----------------
 
 With ``-AP.AbsProfile.Type 0``, ``-AP.AbsProfile.UserFile`` gives the
-gas profile on ``CTE_ABS_NBLEV`` = 50 levels, one line per level, after
-one header line, with 14 columns:
+gas profile on ``CTE_ABS_NBLEV`` = 50 levels, one line per level from the
+surface up, without a header line (the file is read from its first line),
+with 14 columns:
 
 .. list-table::
    :header-rows: 1
