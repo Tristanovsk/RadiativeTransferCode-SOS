@@ -139,7 +139,7 @@ def analyze(vza=30.0, azi=90.0):
     """Gas transmittance of the water signal (albedo difference) and of the path (albedo 0), cut vs psurf."""
     ds = xr.open_dataset(OUT)
     sza = "sza" if "sza" in ds.dims else "thetas"
-    alb = "alb" if "alb" in ds.dims else "surf_alb"
+    alb = next(d for d in ds.dims if "alb" in d)
     r = ds.rho_toa.sel(vza=vza, method="nearest").sel(azi=azi, method="nearest").sel(aot550=0.1)
     sig = (r.sel({alb: 0.03}) - r.sel({alb: 0.0}))
     t_sig = sig / sig.sel(method="nogas")

@@ -137,11 +137,9 @@ def analyze(vza=30.0, azi=90.0):
     ds = xr.open_dataset(OUT)
     sza = "sza" if "sza" in ds.dims else "thetas"
     r = ds.rho_toa.sel(vza=vza, method="nearest").sel(azi=azi, method="nearest")
+    alb = next(d for d in r.dims if "alb" in d)
     ref = r.sel(no2="strat")
-    dalb = (ref.sel(alb=0.02) - ref.sel(alb=0.0)) / 0.02 if "alb" in r.dims else None
-    alb = "alb" if "alb" in r.dims else "surf_alb"
-    if dalb is None:
-        dalb = (ref.sel({alb: 0.02}) - ref.sel({alb: 0.0})) / 0.02
+    dalb = (ref.sel({alb: 0.02}) - ref.sel({alb: 0.0})) / 0.02
     err = (r.sel({alb: 0.02}) - ref.sel({alb: 0.02})) / dalb
     import pandas as pd
     pd.set_option("display.width", 200)
