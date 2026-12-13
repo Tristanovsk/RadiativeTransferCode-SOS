@@ -9,9 +9,9 @@ spherical. Here DESE (RH 70) is recomputed with MOPSMAP for three shapes of the 
     sphere    spheres (Mie)
 
 then run in SOS-ABS with the set-up of dust_height_test.py (exp(-z/2), black rough sea, no gas, 60 Gauss
-angles, polarisation): 8 wavelengths 400-2200 nm, AOT550 0.02/0.05/0.1/0.3/0.6, SZA 20/40/60. The AOT550
-0.02 and 0.05 nodes (parts *_low.nc) were added so that the AOT fitted on the kandler table is not clamped at
-the lowest node for the AOT550 0.1 cases.
+angles, polarisation): 8 wavelengths 400-2200 nm, AOT550 0/0.02/0.05/0.1/0.3/0.6, SZA 20/40/60. The AOT550
+nodes 0.02 and 0.05 (parts *_low.nc), then 0 (*_zero.nc, Rayleigh only, the same for all shapes), were added
+so that the AOT fitted on the kandler table is not clamped at the lowest node.
 
     python dust_shape_test.py mie       # MOPSMAP scattering matrices -> SCATMAT/ascii (SOS-ABS format)
     python dust_shape_test.py check     # file check against the table files, one run per shape
@@ -39,7 +39,7 @@ TYPE, RH = "DESE", 70
 SHAPES = ["kandler", "dubovik", "sphere"]
 WLS = [0.40, 0.45, 0.50, 0.55, 0.65, 0.85, 1.60, 2.20]
 # AOT550 nodes, one group of parts per set (the first set was run first; the low nodes were added after)
-AOT_GROUPS = {"": [0.1, 0.3, 0.6], "_low": [0.02, 0.05]}
+AOT_GROUPS = {"": [0.1, 0.3, 0.6], "_low": [0.02, 0.05], "_zero": [0.0]}
 AOT550 = sorted(a for g in AOT_GROUPS.values() for a in g)
 SZA = [20.0, 40.0, 60.0]
 FIXED = {**sp.dh.FIXED, **sp.dh.PROFILES["exp2"]}
