@@ -72,8 +72,23 @@ where :math:`\tau_{aer}^{surf}(\lambda_{ref})` is ``-AER.AOTref`` at
 ``-AER.Waref`` and :math:`\tilde\sigma_{ext}` the extinction cross
 section of the aerosol model. With ``-AP.AerProfile.Type 2``, aerosols
 are homogeneously mixed with molecules between ``-AP.AerLayer.Zmin`` and
-``-AP.AerLayer.Zmax``, with pure molecular layers above and below (this
-case is not available with gaseous absorption).
+``-AP.AerLayer.Zmax``, with pure molecular layers above and below: the
+aerosol optical thickness of a sub-layer is proportional to its molecular
+optical thickness,
+
+.. math::
+
+   \tau_{aer}(\lambda, z) = \tau_{aer}^{surf}(\lambda)
+   \frac{e^{-z_c/h_{mol}} - e^{-z_{max}/h_{mol}}}
+        {e^{-z_{min}/h_{mol}} - e^{-z_{max}/h_{mol}}},
+   \qquad z_c = \min(\max(z, z_{min}), z_{max})
+
+for the aerosol optical thickness above the altitude :math:`z`. With
+gaseous absorption, this profile is discretised as the exponential one
+(layers of equal optical thickness, molecules + aerosols + gases), with
+levels at :math:`z_{min}` and :math:`z_{max}`: an elevated aerosol layer
+can be simulated in the absorption bands (e.g. O\ :sub:`2`-A, to retrieve
+the layer height).
 
 .. list-table::
    :header-rows: 1
@@ -91,7 +106,7 @@ case is not available with gaseous absorption).
      - ``iprofil``
      - R
      - 1: exponential profiles (scale heights); 2: aerosol layer between
-       two molecular layers (no gaseous absorption).
+       two molecular layers (with or without gaseous absorption).
    * - ``-AP.Psurf``
      - ``psurf``
      - D

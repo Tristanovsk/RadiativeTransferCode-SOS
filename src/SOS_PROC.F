@@ -2406,8 +2406,6 @@ C     User file of the absorption profile if ABSPROFIL = 0
       	  IF (FICABSPROFIL.EQ."NO_USER_ABS_PROFILE_FILE") GOTO 2512
       ENDIF
      
-C     No gaseous absorption if IPROFIL=2
-      IF ((IPROFIL.EQ.2).AND.(ABSPROFIL.NE.7)) GOTO 2513
       
 C     Spectral resolution to be given if ABSPROFIL != 7
 C     Radiance computation mode to be given if ABSPROFIL != 7
@@ -3424,9 +3422,9 @@ C     CNES formula (Perbos, 1982)
 
        
 C --- Run of the routine preparing the profile for the absorption
-C --- Run only if the absorption is taken into account IPROFIL=1 and ABSPROFIL!=7
+C --- Run only if the absorption is taken into account (ABSPROFIL!=7)
       
-      IF ((IPROFIL.EQ.1).AND.(ABSPROFIL.NE.7)) THEN
+      IF (ABSPROFIL.NE.7) THEN
      	 
          CALL SOS_PREPA_ABSPROFILE(WA_SIMU, NUSTEP, PSURF, H2O, O3, 
      &		           CO2, CH4, ABSPROFIL, FICABSPROFIL, TRACEPROF,
@@ -4795,17 +4793,6 @@ C --- Check of the profile parameters
       WRITE(6,*) '  ==> User absorption profile filename'
       WRITE(6,*) 
      &'  ==> Case of AP.AbsProfile.Type = 0 (ABSPROFIL in SOS_PROC)'
-      GOTO 9998     
-
- 2513 WRITE(6,*) '  SOS_PROC : ERROR_2513 on parameters'
-      WRITE(6,*) '     ABSPROFIL parameter in SOS_PROC'
-      WRITE(6,*) 
-     &'     (-AP.AbsProfile.Type  keyword parameter - Integer)'
-      WRITE(6,*) 
-     &'  ==> Absorption profil type must be set to 7 (no absorption)'
-      WRITE(6,*) 
-     &'  ==> Case of -AP.AerProfile.Type = 2 (IPROFIl in SOS_PROC)'
-      WRITE(6,*) '  ==> Aerosol layer between two altitudes'
       GOTO 9998     
 
  2514 WRITE(6,*) '  SOS_PROC : ERROR_2514 on parameters'
