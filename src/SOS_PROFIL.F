@@ -238,6 +238,7 @@ C*   Profiles
       DOUBLE PRECISION TTOT  ! total optical thickness.
       INTEGER*4 NT           ! Number of layers in the profile
       INTEGER*4 NT_NG        ! Number of layers in the profile without gaseous absorption
+      INTEGER*4 NRETRY       ! Number of restarts of the profile with gas with thicker layers
       
 C*   molecules:
       DOUBLE PRECISION TR    ! (I) Rayleigh optical thickness.
@@ -655,7 +656,8 @@ C===============================================================================
          ! Computation of the optical thickness and of the scattering contribution
          ! of molecules and aerosols from TOA (300 km) to the ground.
          ! ----------------------------------------------------------------
-         NT = 1
+         NRETRY = 0
+  655    NT = 1
          Z = CTE_TOA_ALT
          Zing = ZPROF_NG(1)
          Hmol(0) = 0.D+00
@@ -762,6 +764,17 @@ C===============================================================================
             PCMOL(I)=VR/(VA+VR+VG)
 
             NT = NT + 1
+
+            !The levels forced from the profile without gas come in addition to the
+            !layers of opt. thick. T_LAYER: if their total reaches CTE_OS_NT, ZPROF, H...
+            !would be written past their bounds. The profile is restarted with layers
+            !10 % thicker (profiles that fit are unchanged).
+            IF (NT.GE.CTE_OS_NT) THEN
+               NRETRY = NRETRY + 1
+               IF (NRETRY.GT.30) GOTO 1030
+               T_LAYER = T_LAYER*1.1D+00
+               GOTO 655
+            ENDIF
 
          ENDDO !End of loop estimating the level Z while Z > T_LAYER
 
